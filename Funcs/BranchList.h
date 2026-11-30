@@ -653,12 +653,14 @@ void LoadGeneratorTree(std::string filename, TFile*& f_in, TTree*& t_in) {
 }
 
 const std::vector<std::string> var_names = {
-  "MuonMom","MuonCosTheta","LeadProtonKE","LeadPionE",
+  "Enu","MuonMom","MuonCosTheta","LeadProtonKE","LeadPionE",
   "1p1piOpeningAngle","1p1piAsym","MuonProtonOpeningAngle",
   "2pOpeningAngle","2pAsym","2shwOpenAngle","2shwAsym",
   "NProt","NPi","NSh","NPi0",
   "ProtonKE","PionE","PiZeroE","W","Channel",
-  "MuonKin","MuonKinWNP","PeLEELike0Pi","TotalEDep","SFMethod"
+  "MuonKin","MuonKinWNP","PeLEELike0Pi","TotalEDep","SFMethod",
+  "DeltaPT","DeltaAlphaT","DeltaPhiT","DeltaPTx","DeltaPTy","DeltaPL","Pn",
+  "GKIPn","GKIPnPar","GKIPnPerp","GKIPnPerpX","GKIPnPerpY","GKIAlpha3D","GKIPhi3D"
 };
 
 const std::vector<std::string> categories = {"Signal","BG","Nue","OutFV","Dirt","EXT","Data"};

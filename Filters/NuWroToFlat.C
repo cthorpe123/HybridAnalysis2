@@ -215,6 +215,7 @@ void NuWroToFlat(){
       {"Norm",0.5}
     };
     for(int i_e=0;i_e<ee::kMAX;i_e++) vars_t_map[ee::estimators_str.at(i_e)] = est_nu_e_t.at(i_e);
+    ee::InitKinImbalanceVars(vars_t_map);
 
     if(is_signal_t){
       vars_t_map.at("LeadProtonKE") = protons_t.at(0).E() - Mp;
@@ -231,6 +232,7 @@ void NuWroToFlat(){
       if(nprot_t == 1 && npi_t == 0 && npi0_t == 0){
         TLorentzVector plepton_t(muon_mom_t.X(),muon_mom_t.Y(),muon_mom_t.Z(),sqrt(muon_mom_t.Mag2()+ml*ml));
         ee::sfmethodVars(plepton_t,proton_p4_t,vars_t_map.at("SFPt2"),vars_t_map.at("SFPL"),vars_t_map.at("SFProtPz"));
+        ee::FillKinImbalanceVars(vars_t_map,plepton_t,proton_p4_t);
       }
       if(nprot_t == 1 && npi_t == 1){
         vars_t_map.at("1p1piOpeningAngle") = 180/3.142*protons_t.at(0).Vect().Angle(pions_t.at(0).Vect());

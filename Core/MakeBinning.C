@@ -51,6 +51,21 @@ void MakeBinning(std::string var_list=""){
   h_m["SFPt2"]                  = new TH1D("h_SFPt2",                  ";SF p_{T}^{2} [GeV^{2}];Events/GeV^{2}",       10000, 0,   1);
   h_m["SFPL"]                   = new TH1D("h_SFPL",                   ";SF p_{L} [GeV];Events/GeV",                   10000,-0.7, 0.5);
   h_m["SFProtPz"]               = new TH1D("h_SFProtPz",               ";SF Proton p_{z} [GeV];Events/GeV",            10000,-0.4, 1.6);
+  // Kinematic imbalance, 1mu1p0pi only (see EnergyEstimatorFuncs.h)
+  h_m["DeltaPT"]                = new TH1D("h_DeltaPT",                ";#deltap_{T} [GeV];Events/GeV",                10000, 0,   1);
+  h_m["DeltaAlphaT"]            = new TH1D("h_DeltaAlphaT",            ";#delta#alpha_{T} [deg];Events/deg",           10000, 0, 180);
+  h_m["DeltaPhiT"]              = new TH1D("h_DeltaPhiT",              ";#delta#phi_{T} [deg];Events/deg",             10000, 0, 180);
+  h_m["DeltaPTx"]               = new TH1D("h_DeltaPTx",               ";#deltap_{T,x} [GeV];Events/GeV",              10000,-1,   1);
+  h_m["DeltaPTy"]               = new TH1D("h_DeltaPTy",               ";#deltap_{T,y} [GeV];Events/GeV",              10000,-1,   1);
+  h_m["DeltaPL"]                = new TH1D("h_DeltaPL",                ";#deltap_{L} [GeV];Events/GeV",                10000,-0.7, 0.5);
+  h_m["Pn"]                     = new TH1D("h_Pn",                     ";p_{n} [GeV];Events/GeV",                      10000, 0,   1);
+  h_m["GKIPn"]                  = new TH1D("h_GKIPn",                  ";GKI p_{n} [GeV];Events/GeV",                  10000, 0,   1);
+  h_m["GKIPnPar"]               = new TH1D("h_GKIPnPar",               ";p_{n#parallel} [GeV];Events/GeV",             10000,-1,   1);
+  h_m["GKIPnPerp"]              = new TH1D("h_GKIPnPerp",              ";p_{n#perp} [GeV];Events/GeV",                 10000, 0,   1);
+  h_m["GKIPnPerpX"]             = new TH1D("h_GKIPnPerpX",             ";p_{n#perp,x} [GeV];Events/GeV",               10000,-1,   1);
+  h_m["GKIPnPerpY"]             = new TH1D("h_GKIPnPerpY",             ";p_{n#perp,y} [GeV];Events/GeV",               10000,-1,   1);
+  h_m["GKIAlpha3D"]             = new TH1D("h_GKIAlpha3D",             ";#alpha_{3D} [deg];Events/deg",                10000, 0, 180);
+  h_m["GKIPhi3D"]               = new TH1D("h_GKIPhi3D",               ";#phi_{3D} [deg];Events/deg",                  10000, 0, 180);
 
   // Only keep the requested variables
   if(var_list != ""){
