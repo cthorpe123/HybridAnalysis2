@@ -133,12 +133,12 @@ void CrossSectionCov(TH2D* h_cov,double pot){
 ///////////////////////////////////////////////////////////////////////
 // Particle thresholds/kinematics 
 
-const double Mp = 0.935;
-const double Mn = 0.938;
+const double Mp = 0.938272; // PDG
+const double Mn = 0.939565;
 const double Eb = 0.03;
-const double ml = 0.106;
-const double mpi = 0.140;
-const double mpi0 = 0.135;
+const double ml = 0.105658;
+const double mpi = 0.139570;
+const double mpi0 = 0.134977;
 const double MA = 22*Mn + 18*Mp - 0.34381;
 const double MA1 = MA - Mn;
 
