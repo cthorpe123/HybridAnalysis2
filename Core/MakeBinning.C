@@ -18,10 +18,15 @@ using namespace binning;
 
 // var_list: comma separated list of variables to make templates for, e.g. "MuonMom,W"
 // empty makes templates for every variable defined below
-void MakeBinning(std::string var_list=""){
+// mode: proton multiplicity split, Inclusive, TrueNP or TrueRecoNP (see Funcs.h),
+// empty uses $DIS_NP_MODE or Inclusive. Selects the channels and the output Analysis directory.
+void MakeBinning(std::string var_list="",std::string mode=""){
 
-  std::vector<std::string> channels_t = {"All"};
-  std::vector<std::string> channels_r = {"All"};
+  if(mode != "") SetNPMode(mode);
+  std::cout << "MakeBinning: mode " << NPMode() << ", writing to " << AnalysisDir() << std::endl;
+
+  std::vector<std::string> channels_t = TrueChannels();
+  std::vector<std::string> channels_r = RecoChannels();
 
   std::map<std::string,TH1D*> h_m;
   std::map<std::string,std::map<std::string,TH1D*>> h_reco_m,h_true_m;
@@ -131,8 +136,9 @@ void MakeBinning(std::string var_list=""){
       if (ievent % 5000 == 0) std::cout << "  " << ievent << " / " << t_in->GetEntries() << "\r" << std::flush;
       t_in->GetEntry(ievent);
 
-      std::string channel_t = "All";
-      std::string channel_h8 = "All";
+      // Split by proton multiplicity (both "All" in Inclusive mode)
+      std::string channel_t = is_signal_t ? TrueChannel(nprot_t) : "All";
+      std::string channel_h8 = sel_h8 ? RecoChannel(nprot_h8) : "All";
 
       if(std::isnan(weightSplineTimesTune) || std::isinf(weightSplineTimesTune)) continue;
 

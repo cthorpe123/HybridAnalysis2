@@ -13,7 +13,12 @@
 
 using namespace syst;
 
-void MakePrediction(std::string var_list=""){
+// mode: proton multiplicity split, Inclusive, TrueNP or TrueRecoNP (see Funcs.h),
+// empty uses $DIS_NP_MODE or Inclusive. Selects the channels and the Analysis directory.
+void MakePrediction(std::string var_list="",std::string mode=""){
+
+  if(mode != "") SetNPMode(mode);
+  std::cout << "MakePrediction: mode " << NPMode() << ", reading from " << AnalysisDir() << std::endl;
 
   bool add_detvars = true;
   bool blinded = true;
@@ -29,8 +34,8 @@ void MakePrediction(std::string var_list=""){
   //vars.push_back("Norm");  
   // Override the variable list from the command line, e.g. root 'Macro.C("MuonMom,W")'
   if(var_list != "") vars = SplitString(var_list);
-  std::vector<std::string> channels_t = {"All"};
-  std::vector<std::string> channels_r = {"All"};
+  std::vector<std::string> channels_t = TrueChannels();
+  std::vector<std::string> channels_r = RecoChannels();
 
   for(size_t i_f=0;i_f<vars.size();i_f++){
     std::string label = vars.at(i_f);
@@ -72,15 +77,17 @@ void MakePrediction(std::string var_list=""){
       }
 
       TH2D* h_Cov = draw_truth ? (TH2D*)f_in_hist->Get("Truth/Cov/Total/Cov_Signal") : (TH2D*)f_in_hist->Get("Reco/Cov/Total/Cov_Tot");
+      mchm.Restore(h_Cov,ch,draw_truth);
 
       // Detvar prediction isn't guaranteed to match CV's exposure - use FCov and scale
+      // (restored first so it is scaled by the CV of this channel)
       if(add_detvars){
         TH2D* h_FCov_Detvar = draw_truth ? (TH2D*)f_in_hist->Get("Truth/Cov/Total/FCov_Signal") : (TH2D*)f_in_hist->Get("Reco/Cov/Total/FCov_Tot");
+        mchm.Restore(h_FCov_Detvar,ch,draw_truth);
         MakeCov(h_FCov_Detvar,h_CV_Tot);
         h_Cov->Add(h_FCov_Detvar); 
       }
 
-      mchm.Restore(h_Cov,ch,draw_truth);
       for(int i=0;i<h_CV_Tot->GetNbinsX()+2;i++) h_CV_Tot->SetBinError(i,sqrt(h_Cov->GetBinContent(i,i)));
 
       // If not blindded, load the data

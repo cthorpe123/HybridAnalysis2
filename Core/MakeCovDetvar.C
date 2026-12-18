@@ -15,10 +15,15 @@ using namespace syst;
 
 // var_list: comma separated list of variables to process, e.g. "MuonMom,W"
 // "all" processes everything in var_names, empty uses the default list below
-void MakeCovDetvar(std::string var_list=""){
+// mode: proton multiplicity split, Inclusive, TrueNP or TrueRecoNP (see Funcs.h),
+// empty uses $DIS_NP_MODE or Inclusive. Selects the channels and the output Analysis directory.
+void MakeCovDetvar(std::string var_list="",std::string mode=""){
 
-  std::vector<std::string> channels_t = {"All"};
-  std::vector<std::string> channels_r = {"All"};
+  if(mode != "") SetNPMode(mode);
+  std::cout << "MakeCovDetvar: mode " << NPMode() << ", writing to " << AnalysisDir() << std::endl;
+
+  std::vector<std::string> channels_t = TrueChannels();
+  std::vector<std::string> channels_r = RecoChannels();
 
   std::vector<std::string> vars = {"MuonMom"};
   //std::vector<std::string> vars = var_names;
@@ -107,8 +112,9 @@ void MakeCovDetvar(std::string var_list=""){
       if (ievent % 1000 == 0) std::cout << "  " << ievent << " / " << t_in->GetEntries() << "\r" << std::flush;
       t_in->GetEntry(ievent);
 
-      std::string channel_t = "All";
-      std::string channel_h8 = "All";
+      // Split by proton multiplicity (both "All" in Inclusive mode)
+      std::string channel_t = is_signal_t ? TrueChannel(nprot_t) : "All";
+      std::string channel_h8 = sel_h8 ? RecoChannel(nprot_h8) : "All";
 
       for(const auto &item : h_m){
         std::string var = item.first;

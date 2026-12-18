@@ -13,7 +13,12 @@
 
 using namespace syst;
 
-void SysTest(std::string var_list=""){
+// mode: proton multiplicity split, Inclusive, TrueNP or TrueRecoNP (see Funcs.h),
+// empty uses $DIS_NP_MODE or Inclusive. Selects the channels and the Analysis directory.
+void SysTest(std::string var_list="",std::string mode=""){
+
+  if(mode != "") SetNPMode(mode);
+  std::cout << "SysTest: mode " << NPMode() << ", reading from " << AnalysisDir() << std::endl;
 
   std::vector<std::string> vars = var_names;
   // Override the variable list from the command line, e.g. root 'Macro.C("MuonMom,W")'
@@ -27,6 +32,11 @@ void SysTest(std::string var_list=""){
 
   std::string dir = show_truth ? "Truth" : "Reco"; 
   std::string plot = show_truth ? "Signal" : "Tot";
+
+  std::vector<std::string> channels_t = TrueChannels();
+  std::vector<std::string> channels_r = RecoChannels();
+  // Plots are made for each channel of the space being shown
+  std::vector<std::string> channels = show_truth ? channels_t : channels_r;
 
   for(size_t i_f=0;i_f<vars.size();i_f++){
 
@@ -42,181 +52,195 @@ void SysTest(std::string var_list=""){
     TFile* f_in_detvar = add_detvars ? TFile::Open((rootfiles+"Detvars.root").c_str()) : nullptr;
  
     hist::MultiChannelHistogramManager mchm(label,true);
+    mchm.SetTrueChannelList(channels_t);
+    mchm.SetRecoChannelList(channels_r);
     mchm.LoadTemplates();
 
-    std::string plot_dir = AnalysisDir()+"/"+label+"/Plots/SysTest/" + dir + "/";
-    gSystem->Exec(("mkdir -p "+plot_dir).c_str());
+    for(std::string ch : channels){
 
-    std::string sub = dir+"/Cov/Total/"; 
+      // Plots for each channel go in their own subdirectory unless running inclusively,
+      // histogram names get the same suffix to keep them unique
+      const std::string ch_dir = ch == "All" ? "" : ch + "/";
+      const std::string sfx = ch == "All" ? "" : "_" + ch;
 
-    // Print total covariance and total fractional covariance
-    TH2D* h_Cov = static_cast<TH2D*>(f_in_hist->Get((sub+"Cov_"+plot).c_str()));
-    mchm.Restore(h_Cov,"All",show_truth);
-    pfs::Draw2DHist(h_Cov,plot_dir+"Cov.png");
+      std::string plot_dir = AnalysisDir()+"/"+label+"/Plots/SysTest/" + dir + "/" + ch_dir;
+      gSystem->Exec(("mkdir -p "+plot_dir).c_str());
 
-    TH2D* h_FCov = static_cast<TH2D*>(f_in_hist->Get((sub+"FCov_"+plot).c_str()));
-    mchm.Restore(h_FCov,"All",show_truth);
-    pfs::Draw2DHist(h_FCov,plot_dir+"FCov.png");
+      std::string sub = dir+"/Cov/Total/"; 
 
-    TH2D* h_Corr = CalcCorrelationMatrix("",h_Cov);
-    mchm.Restore(h_Corr,"All",show_truth);
-    pfs::Draw2DHist(h_Corr,plot_dir+"Corr.png");
+      // Print total covariance and total fractional covariance
+      TH2D* h_Cov = static_cast<TH2D*>(f_in_hist->Get((sub+"Cov_"+plot).c_str()));
+      mchm.Restore(h_Cov,ch,show_truth);
+      pfs::Draw2DHist(h_Cov,plot_dir+"Cov.png");
 
-    // Print Genie, Flux and Reint covariance and fractional covariance
-    for(int i_s=0;i_s<kSystMAX;i_s++){
-      plot_dir = AnalysisDir()+"/"+label+"/Plots/SysTest/"+dir+"/";
-      sub = dir+"/Cov/"+sys_str.at(i_s)+"/"; 
-      TH2D* h = static_cast<TH2D*>(f_in_hist->Get((sub+"Cov_"+plot).c_str()));
-      mchm.Restore(h,"All",show_truth);
-      pfs::Draw2DHist(h,plot_dir+"Cov_"+sys_str.at(i_s)+".png");
-      TH2D* hf = static_cast<TH2D*>(f_in_hist->Get((sub+"FCov_"+plot).c_str()));
-      mchm.Restore(hf,"All",show_truth);
-      pfs::Draw2DHist(hf,plot_dir+"FCov_"+sys_str.at(i_s)+".png");
-      TH2D* h2 = CalcCorrelationMatrix(sys_str.at(i_s),h);
-      mchm.Restore(h2,"All",show_truth);
-      pfs::Draw2DHist(h2,plot_dir+"Corr_"+sys_str.at(i_s)+".png");
-      delete h;
-      delete hf;
-      delete h2;
-    }
+      TH2D* h_FCov = static_cast<TH2D*>(f_in_hist->Get((sub+"FCov_"+plot).c_str()));
+      mchm.Restore(h_FCov,ch,show_truth);
+      pfs::Draw2DHist(h_FCov,plot_dir+"FCov.png");
 
-    // Print unisim covariance and fractional covariance
-    for(int i_s=0;i_s<kUnisimMAX;i_s++){
-      plot_dir = AnalysisDir()+"/"+label+"/Plots/SysTest/"+dir+"/";
-      sub = dir+"/Cov/"+unisims_str.at(i_s)+"/"; 
-      TH2D* h = static_cast<TH2D*>(f_in_hist->Get((sub+"Cov_"+plot).c_str()));
-      mchm.Restore(h,"All",show_truth);
-      pfs::Draw2DHist(h,plot_dir+"Cov_"+unisims_str.at(i_s)+".png");
-      TH2D* hf = static_cast<TH2D*>(f_in_hist->Get((sub+"FCov_"+plot).c_str()));
-      mchm.Restore(hf,"All",show_truth);
-      pfs::Draw2DHist(hf,plot_dir+"FCov_"+unisims_str.at(i_s)+".png");
-      TH2D* h2 = CalcCorrelationMatrix(unisims_str.at(i_s),h);
-      mchm.Restore(h2,"All",show_truth);
-      pfs::Draw2DHist(h2,plot_dir+"Corr_"+unisims_str.at(i_s)+".png");
-      delete h;
-      delete hf;
-      delete h2;
-    }
+      TH2D* h_Corr = CalcCorrelationMatrix("",h_Cov);
+      mchm.Restore(h_Corr,ch,show_truth);
+      pfs::Draw2DHist(h_Corr,plot_dir+"Corr.png");
 
-    // Print the stat error covariance and fractional covariance
-    plot_dir = AnalysisDir()+"/"+label+"/Plots/SysTest/"+dir+"/";
-    TH2D* h_Cov_MCStat = static_cast<TH2D*>(f_in_hist->Get((dir+"/Cov/MCStat/Cov_"+plot).c_str()));
-    mchm.Restore(h_Cov_MCStat,"All",show_truth);
-    pfs::Draw2DHist(h_Cov_MCStat,plot_dir+"Cov_MCStat.png");
+      // Print Genie, Flux and Reint covariance and fractional covariance
+      for(int i_s=0;i_s<kSystMAX;i_s++){
+        plot_dir = AnalysisDir()+"/"+label+"/Plots/SysTest/"+dir+"/"+ch_dir;
+        sub = dir+"/Cov/"+sys_str.at(i_s)+"/"; 
+        TH2D* h = static_cast<TH2D*>(f_in_hist->Get((sub+"Cov_"+plot).c_str()));
+        mchm.Restore(h,ch,show_truth);
+        pfs::Draw2DHist(h,plot_dir+"Cov_"+sys_str.at(i_s)+".png");
+        TH2D* hf = static_cast<TH2D*>(f_in_hist->Get((sub+"FCov_"+plot).c_str()));
+        mchm.Restore(hf,ch,show_truth);
+        pfs::Draw2DHist(hf,plot_dir+"FCov_"+sys_str.at(i_s)+".png");
+        TH2D* h2 = CalcCorrelationMatrix(sys_str.at(i_s),h);
+        mchm.Restore(h2,ch,show_truth);
+        pfs::Draw2DHist(h2,plot_dir+"Corr_"+sys_str.at(i_s)+".png");
+        delete h;
+        delete hf;
+        delete h2;
+      }
 
-    TH2D* h_FCov_MCStat = static_cast<TH2D*>(f_in_hist->Get((dir+"/Cov/MCStat/FCov_"+plot).c_str()));
-    mchm.Restore(h_FCov_MCStat,"All",show_truth);
-    pfs::Draw2DHist(h_FCov_MCStat,plot_dir+"FCov_MCStat.png");
+      // Print unisim covariance and fractional covariance
+      for(int i_s=0;i_s<kUnisimMAX;i_s++){
+        plot_dir = AnalysisDir()+"/"+label+"/Plots/SysTest/"+dir+"/"+ch_dir;
+        sub = dir+"/Cov/"+unisims_str.at(i_s)+"/"; 
+        TH2D* h = static_cast<TH2D*>(f_in_hist->Get((sub+"Cov_"+plot).c_str()));
+        mchm.Restore(h,ch,show_truth);
+        pfs::Draw2DHist(h,plot_dir+"Cov_"+unisims_str.at(i_s)+".png");
+        TH2D* hf = static_cast<TH2D*>(f_in_hist->Get((sub+"FCov_"+plot).c_str()));
+        mchm.Restore(hf,ch,show_truth);
+        pfs::Draw2DHist(hf,plot_dir+"FCov_"+unisims_str.at(i_s)+".png");
+        TH2D* h2 = CalcCorrelationMatrix(unisims_str.at(i_s),h);
+        mchm.Restore(h2,ch,show_truth);
+        pfs::Draw2DHist(h2,plot_dir+"Corr_"+unisims_str.at(i_s)+".png");
+        delete h;
+        delete hf;
+        delete h2;
+      }
 
-    TH2D* h_Cov_EstDataStat = static_cast<TH2D*>(f_in_hist->Get((dir+"/Cov/EstDataStat/Cov_"+plot).c_str()));
-    mchm.Restore(h_Cov_EstDataStat,"All",show_truth);
-    pfs::Draw2DHist(h_Cov_EstDataStat,plot_dir+"Cov_EstDataStat.png");
+      // Print the stat error covariance and fractional covariance
+      plot_dir = AnalysisDir()+"/"+label+"/Plots/SysTest/"+dir+"/"+ch_dir;
+      TH2D* h_Cov_MCStat = static_cast<TH2D*>(f_in_hist->Get((dir+"/Cov/MCStat/Cov_"+plot).c_str()));
+      mchm.Restore(h_Cov_MCStat,ch,show_truth);
+      pfs::Draw2DHist(h_Cov_MCStat,plot_dir+"Cov_MCStat.png");
 
-    TH2D* h_FCov_EstDataStat = static_cast<TH2D*>(f_in_hist->Get((dir+"/Cov/EstDataStat/FCov_"+plot).c_str()));
-    mchm.Restore(h_FCov_EstDataStat,"All",show_truth);
-    pfs::Draw2DHist(h_FCov_EstDataStat,plot_dir+"FCov_EstDataStat.png");
+      TH2D* h_FCov_MCStat = static_cast<TH2D*>(f_in_hist->Get((dir+"/Cov/MCStat/FCov_"+plot).c_str()));
+      mchm.Restore(h_FCov_MCStat,ch,show_truth);
+      pfs::Draw2DHist(h_FCov_MCStat,plot_dir+"FCov_MCStat.png");
 
-    // Print the total detector covariance and fractional covariance
-    TH2D *h_Cov_Detvar = nullptr,*h_FCov_Detvar = nullptr;
-    if(add_detvars){
-      h_Cov_Detvar = (TH2D*)f_in_detvar->Get((dir+"/Cov/Total/Cov_"+plot).c_str());  
-      mchm.Restore(h_Cov_Detvar,"All",show_truth);
-      pfs::Draw2DHist(h_Cov_Detvar,plot_dir+"Cov_Detvar.png");
-      h_FCov_Detvar = (TH2D*)f_in_detvar->Get((dir+"/Cov/Total/FCov_"+plot).c_str());  
-      mchm.Restore(h_FCov_Detvar,"All",show_truth);
-      pfs::Draw2DHist(h_FCov_Detvar,plot_dir+"FCov_Detvar.png");
-    } 
+      TH2D* h_Cov_EstDataStat = static_cast<TH2D*>(f_in_hist->Get((dir+"/Cov/EstDataStat/Cov_"+plot).c_str()));
+      mchm.Restore(h_Cov_EstDataStat,ch,show_truth);
+      pfs::Draw2DHist(h_Cov_EstDataStat,plot_dir+"Cov_EstDataStat.png");
 
-    plot_dir = AnalysisDir()+"/"+label+"/Plots/SysTest/"+dir+"/";
-    std::vector<TH1D*> h_FE;
-    std::vector<int> colors;
-    std::vector<std::string> legs;
-    for(int i_s=0;i_s<kSystMAX;i_s++){
-      sub = dir+"/Cov/"+sys_str.at(i_s)+"/"; 
-      h_FE.push_back((TH1D*)f_in_hist->Get((dir+"/CV/h_"+plot).c_str())->Clone(("h_FE_"+sys_str.at(i_s)).c_str()));
-      mchm.Restore(h_FE.back(),"All",show_truth);
-      colors.push_back(sys_color.at(i_s));
-      legs.push_back(sys_str.at(i_s));
-      TH2D* h = static_cast<TH2D*>(f_in_hist->Get((sub+"FCov_"+plot).c_str()));
-      for(int i=0;i<h_FE.back()->GetNbinsX()+2;i++) h_FE.back()->SetBinContent(i,sqrt(h->GetBinContent(i,i)));
-      delete h;
-    }
+      TH2D* h_FCov_EstDataStat = static_cast<TH2D*>(f_in_hist->Get((dir+"/Cov/EstDataStat/FCov_"+plot).c_str()));
+      mchm.Restore(h_FCov_EstDataStat,ch,show_truth);
+      pfs::Draw2DHist(h_FCov_EstDataStat,plot_dir+"FCov_EstDataStat.png");
 
-    TH2D* h_unisim = (TH2D*)h_FCov->Clone("h_unisim");
-    h_unisim->Reset();
-    mchm.Restore(h_unisim,"All",show_truth);
-    for(int i_s=0;i_s<kUnisimMAX;i_s++){
-      TH2D* h = (TH2D*)f_in_hist->Get((dir+"/Cov/"+unisims_str.at(i_s)+"/FCov_"+plot).c_str());
-      mchm.Restore(h,"All",show_truth);
-      h_unisim->Add(h);
-      delete h;
-    }
-    h_FE.push_back((TH1D*)f_in_hist->Get((dir+"/CV/h_"+plot).c_str())->Clone("h_FE_Unisim"));
-    mchm.Restore(h_FE.back(),"All",show_truth);
-    for(int i=0;i<h_FE.back()->GetNbinsX()+2;i++) h_FE.back()->SetBinContent(i,sqrt(h_unisim->GetBinContent(i,i)));
-    colors.push_back(unisim_color);
-    legs.push_back("Unisim");
+      // Print the total detector covariance and fractional covariance
+      TH2D *h_Cov_Detvar = nullptr,*h_FCov_Detvar = nullptr;
+      if(add_detvars){
+        h_Cov_Detvar = (TH2D*)f_in_detvar->Get((dir+"/Cov/Total/Cov_"+plot).c_str());  
+        mchm.Restore(h_Cov_Detvar,ch,show_truth);
+        pfs::Draw2DHist(h_Cov_Detvar,plot_dir+"Cov_Detvar.png");
+        h_FCov_Detvar = (TH2D*)f_in_detvar->Get((dir+"/Cov/Total/FCov_"+plot).c_str());  
+        mchm.Restore(h_FCov_Detvar,ch,show_truth);
+        pfs::Draw2DHist(h_FCov_Detvar,plot_dir+"FCov_Detvar.png");
+      } 
 
-    h_FE.push_back((TH1D*)f_in_hist->Get((dir+"/CV/h_"+plot).c_str())->Clone("h_FE_MCStat"));
-    mchm.Restore(h_FE.back(),"All",show_truth);
-    for(int i=0;i<h_FE.back()->GetNbinsX()+2;i++) h_FE.back()->SetBinContent(i,sqrt(h_FCov_MCStat->GetBinContent(i,i)));
-    colors.push_back(stat_color[kMCStat]);
-    legs.push_back("MCStat");
+      plot_dir = AnalysisDir()+"/"+label+"/Plots/SysTest/"+dir+"/"+ch_dir;
+      std::vector<TH1D*> h_FE;
+      std::vector<int> colors;
+      std::vector<std::string> legs;
+      for(int i_s=0;i_s<kSystMAX;i_s++){
+        sub = dir+"/Cov/"+sys_str.at(i_s)+"/"; 
+        h_FE.push_back((TH1D*)f_in_hist->Get((dir+"/CV/h_"+plot).c_str())->Clone(("h_FE_"+sys_str.at(i_s)+sfx).c_str()));
+        mchm.Restore(h_FE.back(),ch,show_truth);
+        colors.push_back(sys_color.at(i_s));
+        legs.push_back(sys_str.at(i_s));
+        TH2D* h = static_cast<TH2D*>(f_in_hist->Get((sub+"FCov_"+plot).c_str()));
+        mchm.Restore(h,ch,show_truth);
+        for(int i=0;i<h_FE.back()->GetNbinsX()+2;i++) h_FE.back()->SetBinContent(i,sqrt(h->GetBinContent(i,i)));
+        delete h;
+      }
 
-    h_FE.push_back((TH1D*)f_in_hist->Get((dir+"/CV/h_"+plot).c_str())->Clone("h_FE_EstDataStat"));
-    mchm.Restore(h_FE.back(),"All",show_truth);
-    for(int i=0;i<h_FE.back()->GetNbinsX()+2;i++) h_FE.back()->SetBinContent(i,sqrt(h_FCov_EstDataStat->GetBinContent(i,i)));
-    colors.push_back(special_color[kEstDataStat]);
-    legs.push_back("EstDataStat");
+      // Cloned from the already restored h_FCov, so no Restore needed
+      TH2D* h_unisim = (TH2D*)h_FCov->Clone(("h_unisim"+sfx).c_str());
+      h_unisim->Reset();
+      for(int i_s=0;i_s<kUnisimMAX;i_s++){
+        TH2D* h = (TH2D*)f_in_hist->Get((dir+"/Cov/"+unisims_str.at(i_s)+"/FCov_"+plot).c_str());
+        mchm.Restore(h,ch,show_truth);
+        h_unisim->Add(h);
+        delete h;
+      }
+      h_FE.push_back((TH1D*)f_in_hist->Get((dir+"/CV/h_"+plot).c_str())->Clone(("h_FE_Unisim"+sfx).c_str()));
+      mchm.Restore(h_FE.back(),ch,show_truth);
+      for(int i=0;i<h_FE.back()->GetNbinsX()+2;i++) h_FE.back()->SetBinContent(i,sqrt(h_unisim->GetBinContent(i,i)));
+      colors.push_back(unisim_color);
+      legs.push_back("Unisim");
 
-    if(add_detvars){
-      h_FE.push_back((TH1D*)f_in_hist->Get((dir+"/CV/h_"+plot).c_str())->Clone("h_Detvar"));
-      mchm.Restore(h_FE.back(),"All",show_truth);
-      for(int i=0;i<h_FE.back()->GetNbinsX()+2;i++) h_FE.back()->SetBinContent(i,sqrt(h_FCov_Detvar->GetBinContent(i,i)));
-      colors.push_back(detvar_color);
-      legs.push_back("Detvar");
-    }
+      h_FE.push_back((TH1D*)f_in_hist->Get((dir+"/CV/h_"+plot).c_str())->Clone(("h_FE_MCStat"+sfx).c_str()));
+      mchm.Restore(h_FE.back(),ch,show_truth);
+      for(int i=0;i<h_FE.back()->GetNbinsX()+2;i++) h_FE.back()->SetBinContent(i,sqrt(h_FCov_MCStat->GetBinContent(i,i)));
+      colors.push_back(stat_color[kMCStat]);
+      legs.push_back("MCStat");
 
-    h_FE.push_back((TH1D*)f_in_hist->Get((dir+"/CV/h_"+plot).c_str())->Clone("h_FE_Total"));
-    mchm.Restore(h_FE.back(),"All",show_truth);
-    for(int i=0;i<h_FE.back()->GetNbinsX()+2;i++) h_FE.back()->SetBinContent(i,add_detvars ? sqrt(h_FCov->GetBinContent(i,i) + h_FCov_Detvar->GetBinContent(i,i)) : sqrt(h_FCov->GetBinContent(i,i)));
-    colors.push_back(1);
-    legs.push_back("Total");
+      h_FE.push_back((TH1D*)f_in_hist->Get((dir+"/CV/h_"+plot).c_str())->Clone(("h_FE_EstDataStat"+sfx).c_str()));
+      mchm.Restore(h_FE.back(),ch,show_truth);
+      for(int i=0;i<h_FE.back()->GetNbinsX()+2;i++) h_FE.back()->SetBinContent(i,sqrt(h_FCov_EstDataStat->GetBinContent(i,i)));
+      colors.push_back(special_color[kEstDataStat]);
+      legs.push_back("EstDataStat");
 
-    pfs::DrawUnstacked(h_FE,colors,legs,draw_overflow,draw_underflow,false,false,plot_dir+"FE.png");
+      if(add_detvars){
+        h_FE.push_back((TH1D*)f_in_hist->Get((dir+"/CV/h_"+plot).c_str())->Clone(("h_Detvar"+sfx).c_str()));
+        mchm.Restore(h_FE.back(),ch,show_truth);
+        for(int i=0;i<h_FE.back()->GetNbinsX()+2;i++) h_FE.back()->SetBinContent(i,sqrt(h_FCov_Detvar->GetBinContent(i,i)));
+        colors.push_back(detvar_color);
+        legs.push_back("Detvar");
+      }
 
-    // Plot comparing the unisim errors to one another
-    colors.clear();
-    legs.clear();
-    h_FE.clear();
-    for(int i_s=0;i_s<kUnisimMAX;i_s++){
-      h_FE.push_back((TH1D*)f_in_hist->Get((dir+"/CV/h_"+plot).c_str())->Clone(("h_FE_"+unisims_str.at(i_s)).c_str()));
-      mchm.Restore(h_FE.back(),"All",show_truth);
-      TH2D* h = (TH2D*)f_in_hist->Get((dir+"/Cov/"+unisims_str.at(i_s)+"/FCov_"+plot).c_str()); 
-      for(int i=0;i<h_FE.back()->GetNbinsX()+2;i++) h_FE.back()->SetBinContent(i,sqrt(h->GetBinContent(i,i)));
-      colors.push_back(i_s+2);
-      legs.push_back(unisims_str.at(i_s));
-      delete h;
-    } 
-    
-    pfs::DrawUnstacked(h_FE,colors,legs,draw_overflow,draw_underflow,false,false,plot_dir+"FE_Unisim.png");
+      h_FE.push_back((TH1D*)f_in_hist->Get((dir+"/CV/h_"+plot).c_str())->Clone(("h_FE_Total"+sfx).c_str()));
+      mchm.Restore(h_FE.back(),ch,show_truth);
+      for(int i=0;i<h_FE.back()->GetNbinsX()+2;i++) h_FE.back()->SetBinContent(i,add_detvars ? sqrt(h_FCov->GetBinContent(i,i) + h_FCov_Detvar->GetBinContent(i,i)) : sqrt(h_FCov->GetBinContent(i,i)));
+      colors.push_back(1);
+      legs.push_back("Total");
 
-    // Plot comparing the detvar uncertainties to one another
-    if(add_detvars){
+      pfs::DrawUnstacked(h_FE,colors,legs,draw_overflow,draw_underflow,false,false,plot_dir+"FE.png");
+
+      // Plot comparing the unisim errors to one another
       colors.clear();
       legs.clear();
       h_FE.clear();
-      for(int i_s=0;i_s<kDetvarMAX;i_s++){
-        h_FE.push_back((TH1D*)f_in_detvar->Get((dir+"/CV/h_"+plot).c_str())->Clone(("h_FE_"+detvar_str.at(i_s)).c_str()));
-        mchm.Restore(h_FE.back(),"All",show_truth);
-        TH2D* h = (TH2D*)f_in_detvar->Get((dir+"/Cov/"+detvar_str.at(i_s)+"/FCov_"+plot).c_str()); 
+      for(int i_s=0;i_s<kUnisimMAX;i_s++){
+        h_FE.push_back((TH1D*)f_in_hist->Get((dir+"/CV/h_"+plot).c_str())->Clone(("h_FE_"+unisims_str.at(i_s)+sfx).c_str()));
+        mchm.Restore(h_FE.back(),ch,show_truth);
+        TH2D* h = (TH2D*)f_in_hist->Get((dir+"/Cov/"+unisims_str.at(i_s)+"/FCov_"+plot).c_str()); 
+        mchm.Restore(h,ch,show_truth);
         for(int i=0;i<h_FE.back()->GetNbinsX()+2;i++) h_FE.back()->SetBinContent(i,sqrt(h->GetBinContent(i,i)));
         colors.push_back(i_s+2);
-        legs.push_back(detvar_str.at(i_s));
+        legs.push_back(unisims_str.at(i_s));
         delete h;
+      } 
+      
+      pfs::DrawUnstacked(h_FE,colors,legs,draw_overflow,draw_underflow,false,false,plot_dir+"FE_Unisim.png");
+
+      // Plot comparing the detvar uncertainties to one another
+      if(add_detvars){
+        colors.clear();
+        legs.clear();
+        h_FE.clear();
+        for(int i_s=0;i_s<kDetvarMAX;i_s++){
+          h_FE.push_back((TH1D*)f_in_detvar->Get((dir+"/CV/h_"+plot).c_str())->Clone(("h_FE_"+detvar_str.at(i_s)+sfx).c_str()));
+          mchm.Restore(h_FE.back(),ch,show_truth);
+          TH2D* h = (TH2D*)f_in_detvar->Get((dir+"/Cov/"+detvar_str.at(i_s)+"/FCov_"+plot).c_str()); 
+          mchm.Restore(h,ch,show_truth);
+          for(int i=0;i<h_FE.back()->GetNbinsX()+2;i++) h_FE.back()->SetBinContent(i,sqrt(h->GetBinContent(i,i)));
+          colors.push_back(i_s+2);
+          legs.push_back(detvar_str.at(i_s));
+          delete h;
+        }
+        pfs::DrawUnstacked(h_FE,colors,legs,draw_overflow,draw_underflow,false,false,plot_dir+"FE_Detvar.png");
       }
-      pfs::DrawUnstacked(h_FE,colors,legs,draw_overflow,draw_underflow,false,false,plot_dir+"FE_Detvar.png");
-    }
+
+    } // channels
  
   }
 
