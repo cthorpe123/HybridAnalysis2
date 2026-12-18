@@ -1,21 +1,97 @@
 #ifndef _Funcs_h_
 #define _Funcs_h_
 
+// Explicit includes so the macros also compile with ACLiC (root 'Macro.C+'),
+// which doesn't add the headers the interpreter loads automatically
 #include <vector>
 #include <string>
+#include <map>
+#include <utility>
+#include <functional>
+#include <iostream>
+#include <iomanip>
+#include <sstream>
+#include <cmath>
 #include <cstdlib>
+#include <cstring>
+#include <algorithm>
 #include <stdexcept>
 #include "TSystem.h"
 #include "TInterpreter.h"
+#include "TROOT.h"
+#include "TFile.h"
+#include "TTree.h"
+#include "TH1.h"
+#include "TH1D.h"
+#include "TH2D.h"
+#include "THStack.h"
+#include "TCanvas.h"
+#include "TLegend.h"
+#include "TVector3.h"
+#include "TLorentzVector.h"
+#include "TMatrixDSym.h"
+#include "TMatrixD.h"
+#include "TMath.h"
 
 ///////////////////////////////////////////////////////////////////////
-// Top level directory for analysis outputs, set by $DIS_ANALYSIS_DIR
+// Proton multiplicity split modes. Every event is always processed, the
+// mode only changes how signal (truth) and selected (reco) events are
+// divided into channels, and where the outputs are written:
+//   Inclusive  : truth and reco both in a single "All" channel   -> $DIS_ANALYSIS_DIR
+//   TrueNP     : truth split by number of protons, reco "All"    -> $DIS_ANALYSIS_DIR_TrueNP
+//   TrueRecoNP : truth and reco both split by number of protons  -> $DIS_ANALYSIS_DIR_TrueRecoNP
+// Chosen with SetNPMode() (the macros' mode argument), else by the
+// $DIS_NP_MODE environment variable, else Inclusive.
+
+const std::vector<std::string> np_modes = {"Inclusive","TrueNP","TrueRecoNP"};
+enum e_np_mode {kInclusive,kTrueNP,kTrueRecoNP};
+
+// Proton multiplicity channels, the last one holds everything above it
+const std::vector<std::string> np_channels = {"1p","2p","3p"};
+
+std::string _np_mode = "";
+
+void SetNPMode(std::string mode){
+  if(std::find(np_modes.begin(),np_modes.end(),mode) == np_modes.end())
+    throw std::invalid_argument("SetNPMode: unknown mode " + mode + ", options are Inclusive, TrueNP, TrueRecoNP");
+  _np_mode = mode;
+}
+
+std::string NPMode(){
+  if(_np_mode == ""){
+    const char* env = std::getenv("DIS_NP_MODE");
+    SetNPMode(env == nullptr || std::string(env).empty() ? "Inclusive" : std::string(env));
+  }
+  return _np_mode;
+}
+
+bool SplitTrueNP(){ return NPMode() != np_modes.at(kInclusive); }
+bool SplitRecoNP(){ return NPMode() == np_modes.at(kTrueRecoNP); }
+
+// Channel lists to give the histogram managers
+std::vector<std::string> TrueChannels(){ return SplitTrueNP() ? np_channels : std::vector<std::string>{"All"}; }
+std::vector<std::string> RecoChannels(){ return SplitRecoNP() ? np_channels : std::vector<std::string>{"All"}; }
+
+// Channel an event with nprot protons belongs to
+std::string NPChannel(int nprot){
+  if(nprot < 1) return "0p"; // not in np_channels, signal and selected events always have >= 1 proton
+  return np_channels.at(std::min((size_t)nprot,np_channels.size())-1);
+}
+std::string TrueChannel(int nprot){ return SplitTrueNP() ? NPChannel(nprot) : "All"; }
+std::string RecoChannel(int nprot){ return SplitRecoNP() ? NPChannel(nprot) : "All"; }
+
+///////////////////////////////////////////////////////////////////////
+// Top level directory for analysis outputs, set by $DIS_ANALYSIS_DIR,
+// with the proton split mode appended when it isn't Inclusive
 
 std::string AnalysisDir(){
   const char* dir = std::getenv("DIS_ANALYSIS_DIR");
   if(dir == nullptr || std::string(dir).empty())
     throw std::runtime_error("AnalysisDir: DIS_ANALYSIS_DIR environment variable is not set");
-  return std::string(dir);
+  std::string out(dir);
+  while(out.size() > 1 && out.back() == '/') out.pop_back();
+  if(NPMode() != np_modes.at(kInclusive)) out += "_" + NPMode();
+  return out;
 }
 
 ///////////////////////////////////////////////////////////////////////

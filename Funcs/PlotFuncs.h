@@ -2,6 +2,9 @@
 #define _PlotFuncs_h_
 
 #include "Funcs.h"
+#include "TPad.h"
+#include "TLine.h"
+#include "TStyle.h"
 
 namespace pfs {
 

@@ -3,6 +3,7 @@
 
 #include "Funcs.h"
 #include "BranchList.h"
+#include "Math/PdfFuncMathCore.h" // ROOT::Math::beta_pdf
 
 namespace weight {
 

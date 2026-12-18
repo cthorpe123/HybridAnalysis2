@@ -369,7 +369,7 @@ void HistogramManager::FillRecoHistograms(bool sel,double var_r,bool load_syst,d
 ///////////////////////////////////////////////////////////////////////
 // Fill the histograms
 
-void HistogramManager::FillTruthHistograms(bool sig,double var_t,bool load_syst,double weight=1.0)
+void HistogramManager::FillTruthHistograms(bool sig,double var_t,bool load_syst,double weight)
 {
 
   if(detvar_univ == syst::kNuWro) return;

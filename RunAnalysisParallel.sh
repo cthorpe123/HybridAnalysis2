@@ -10,6 +10,10 @@
 #   -v LIST   comma separated list of variables (default: var_names in Funcs/BranchList.h + Enu)
 #   -s LIST   only run these stages, e.g. "MakeCov,MakeCovDetvar" or "Core/MakePrediction"
 #   -x LIST   skip these stages, e.g. "MakeBinning,MakeCovNuWro"
+#   -p MODE   proton multiplicity split: Inclusive, TrueNP or TrueRecoNP (default: $DIS_NP_MODE,
+#             else Inclusive). Outputs go to $DIS_ANALYSIS_DIR, ${DIS_ANALYSIS_DIR}_TrueNP or
+#             ${DIS_ANALYSIS_DIR}_TrueRecoNP. Only the Core macros split by protons, so use
+#             -s to restrict to them for TrueNP / TrueRecoNP
 #   -k        keep going with a batch's later stages after one of its stages fails
 #   -l        list the stages in the order they run, then exit
 #   -h        show this help
@@ -17,7 +21,7 @@
 # Stages can be named by macro (MakePrediction matches both Core/ and Generators/)
 # or by dir/macro. Each macro runs from its own directory, inside the uboone
 # apptainer container (unless already inside it) with setup.sh sourced.
-# Logs go to logs/RunAnalysis_<timestamp>/batch_<i>/.
+# Logs go to logs/RunAnalysis_<mode>_<timestamp>/batch_<i>/.
 
 set -u
 
@@ -58,16 +62,18 @@ var_list=""
 only_list=""
 skip_list=""
 keep_going=false
+np_mode="${DIS_NP_MODE:-Inclusive}"
 
-usage(){ sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage(){ sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
-while getopts "n:j:v:s:x:klh" opt; do
+while getopts "n:j:v:s:x:p:klh" opt; do
   case $opt in
     n) vars_per_batch=$OPTARG ;;
     j) max_jobs=$OPTARG ;;
     v) var_list=$OPTARG ;;
     s) only_list=$OPTARG ;;
     x) skip_list=$OPTARG ;;
+    p) np_mode=$OPTARG ;;
     k) keep_going=true ;;
     l) printf '%s\n' "${ALL_STAGES[@]}"; exit 0 ;;
     h) usage; exit 0 ;;
@@ -77,6 +83,10 @@ done
 
 if ! [[ $vars_per_batch =~ ^[1-9][0-9]*$ ]]; then echo "-n must be a positive integer"; exit 1; fi
 if ! [[ $max_jobs =~ ^[1-9][0-9]*$ ]]; then echo "-j must be a positive integer"; exit 1; fi
+case $np_mode in
+  Inclusive|TrueNP|TrueRecoNP) ;;
+  *) echo "-p must be Inclusive, TrueNP or TrueRecoNP"; exit 1 ;;
+esac
 
 # Does stage (dir/macro) match an entry in a comma separated list of names?
 stage_in_list(){
@@ -128,7 +138,7 @@ for ((i=0; i<${#vars[@]}; i+=vars_per_batch)); do
   batches+=("$(IFS=','; echo "${vars[*]:i:vars_per_batch}")")
 done
 
-log_dir="$REPO_DIR/logs/RunAnalysis_$(date +%Y%m%d_%H%M%S)"
+log_dir="$REPO_DIR/logs/RunAnalysis_${np_mode}_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$log_dir"
 
 in_container=false
@@ -136,6 +146,7 @@ if [ -n "${APPTAINER_CONTAINER:-}" ] || [ -n "${SINGULARITY_CONTAINER:-}" ]; the
 
 echo "Variables (${#vars[@]}): ${vars[*]}"
 echo "Stages (${#stages[@]}): ${stages[*]}"
+echo "Proton split mode: $np_mode"
 echo "${#batches[@]} batch(es) of up to $vars_per_batch variable(s), max $max_jobs at once"
 echo "Logs: $log_dir"
 
@@ -156,6 +167,8 @@ launch(){
     echo '# Separate dictionary dir per batch so parallel jobs do not compile into the same place'
     echo "export DIS_DICT_DIR=\"$b_dir/dict\""
     echo 'mkdir -p "$DIS_DICT_DIR"'
+    echo '# Proton multiplicity split mode, read by the macros (selects channels and output directory)'
+    echo "export DIS_NP_MODE=\"$np_mode\""
     echo "keep_going=$keep_going"
     echo 'failed=false'
     local n=0 stage tag

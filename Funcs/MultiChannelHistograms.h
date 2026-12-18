@@ -411,7 +411,7 @@ void MultiChannelHistogramManager::Restore(TH2D*& h,std::string ch,bool truth) c
 ///////////////////////////////////////////////////////////////////////
 // Restore the binning in a 2D joint/response histogram 
 
-void MultiChannelHistogramManager::RestoreRes(TH2D*& h,std::string ch_t="All",std::string ch_r="All") const
+void MultiChannelHistogramManager::RestoreRes(TH2D*& h,std::string ch_t,std::string ch_r) const
 {
   std::string name = string(h->GetName());
   //const char* x_label = h->GetXaxis()->GetTitle();

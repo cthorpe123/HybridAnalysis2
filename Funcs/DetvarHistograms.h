@@ -211,7 +211,7 @@ void DetvarHistogramManager::_SetupJointHistograms()
 ///////////////////////////////////////////////////////////////////////
 // Fill the histograms
 
-void DetvarHistogramManager::FillTruthHistograms(bool sig,double var_t,bool load_syst,double weight=1.0)
+void DetvarHistogramManager::FillTruthHistograms(bool sig,double var_t,bool load_syst,double weight)
 {
   if(!sig) return;
 
@@ -230,7 +230,7 @@ void DetvarHistogramManager::FillTruthHistograms(bool sig,double var_t,bool load
 ///////////////////////////////////////////////////////////////////////
 // Fill the histograms
 
-void DetvarHistogramManager::FillRecoHistograms(bool sel,double var_r,bool load_syst,double weight=1.0)
+void DetvarHistogramManager::FillRecoHistograms(bool sel,double var_r,bool load_syst,double weight)
 {
   if(!sel) return;
   
@@ -255,7 +255,7 @@ void DetvarHistogramManager::FillRecoHistograms(bool sel,double var_r,bool load_
 ///////////////////////////////////////////////////////////////////////
 // Fill the histograms
 
-void DetvarHistogramManager::FillHistograms2D(bool sig,bool sel,double var_t,double var_r,bool load_syst,double weight=1.0)
+void DetvarHistogramManager::FillHistograms2D(bool sig,bool sel,double var_t,double var_r,bool load_syst,double weight)
 {
 
  FillTruthHistograms(sig,var_t,weight);

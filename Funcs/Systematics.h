@@ -1,6 +1,8 @@
 #ifndef _Systematics_h_
 #define _Systematics_h_
 
+#include "Funcs.h"
+
 namespace syst {
 
 // For speed while developing
