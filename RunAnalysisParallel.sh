@@ -12,8 +12,8 @@
 #   -x LIST   skip these stages, e.g. "MakeBinning,MakeCovNuWro"
 #   -p MODE   proton multiplicity split: Inclusive, TrueNP or TrueRecoNP (default: $DIS_NP_MODE,
 #             else Inclusive). Outputs go to $DIS_ANALYSIS_DIR, ${DIS_ANALYSIS_DIR}_TrueNP or
-#             ${DIS_ANALYSIS_DIR}_TrueRecoNP. Only the Core macros split by protons, so use
-#             -s to restrict to them for TrueNP / TrueRecoNP
+#             ${DIS_ANALYSIS_DIR}_TrueRecoNP. Only the Core and FFTest macros split by
+#             protons, so use -s / -x to leave out Generators for TrueNP / TrueRecoNP
 #   -k        keep going with a batch's later stages after one of its stages fails
 #   -l        list the stages in the order they run, then exit
 #   -h        show this help

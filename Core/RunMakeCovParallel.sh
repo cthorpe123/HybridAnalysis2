@@ -8,11 +8,14 @@
 #   -j J     maximum number of instances running at once (default: number of cores)
 #   -m MODE  which macros to run: cov, detvar or both (default both)
 #   -v LIST  comma separated list of variables (default: var_names in Funcs/BranchList.h)
+#   -p MODE  proton multiplicity split: Inclusive, TrueNP or TrueRecoNP (default: $DIS_NP_MODE,
+#            else Inclusive). Outputs go to $DIS_ANALYSIS_DIR, ${DIS_ANALYSIS_DIR}_TrueNP
+#            or ${DIS_ANALYSIS_DIR}_TrueRecoNP respectively
 #   -h       show this help
 #
 # Each instance runs inside the uboone apptainer container (unless this script is
 # already running inside it) with setup.sh sourced from the repo root.
-# Logs go to logs/MakeCov_<timestamp>/.
+# Logs go to logs/MakeCov_<mode>_<timestamp>/.
 
 set -u
 
@@ -23,15 +26,17 @@ vars_per_job=3
 max_jobs=$(nproc)
 mode=both
 var_list=""
+np_mode="${DIS_NP_MODE:-Inclusive}"
 
-usage(){ sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage(){ sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
-while getopts "n:j:m:v:h" opt; do
+while getopts "n:j:m:v:p:h" opt; do
   case $opt in
     n) vars_per_job=$OPTARG ;;
     j) max_jobs=$OPTARG ;;
     m) mode=$OPTARG ;;
     v) var_list=$OPTARG ;;
+    p) np_mode=$OPTARG ;;
     h) usage; exit 0 ;;
     *) usage; exit 1 ;;
   esac
@@ -39,6 +44,11 @@ done
 
 if ! [[ $vars_per_job =~ ^[1-9][0-9]*$ ]]; then echo "-n must be a positive integer"; exit 1; fi
 if ! [[ $max_jobs =~ ^[1-9][0-9]*$ ]]; then echo "-j must be a positive integer"; exit 1; fi
+
+case $np_mode in
+  Inclusive|TrueNP|TrueRecoNP) ;;
+  *) echo "-p must be Inclusive, TrueNP or TrueRecoNP"; exit 1 ;;
+esac
 
 case $mode in
   cov)    macros=(MakeCov) ;;
@@ -64,7 +74,7 @@ for ((i=0; i<${#vars[@]}; i+=vars_per_job)); do
   chunks+=("$chunk")
 done
 
-log_dir="$REPO_DIR/logs/MakeCov_$(date +%Y%m%d_%H%M%S)"
+log_dir="$REPO_DIR/logs/MakeCov_${np_mode}_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$log_dir"
 
 # Detect whether we are already inside the container
@@ -73,6 +83,7 @@ if [ -n "${APPTAINER_CONTAINER:-}" ] || [ -n "${SINGULARITY_CONTAINER:-}" ]; the
 
 echo "Variables (${#vars[@]}): ${vars[*]}"
 echo "Macros: ${macros[*]}"
+echo "Proton split mode: $np_mode"
 echo "${#chunks[@]} chunk(s) of up to $vars_per_job variable(s) per macro, max $max_jobs instance(s) at once"
 echo "Logs: $log_dir"
 
@@ -90,6 +101,8 @@ source setup.sh > /dev/null 2>&1
 # Separate dictionary dir per instance so parallel jobs don't compile into the same place
 export DIS_DICT_DIR="$dict_dir"
 mkdir -p "\$DIS_DICT_DIR"
+# Proton multiplicity split mode, read by the macros (selects channels and output directory)
+export DIS_NP_MODE="$np_mode"
 root -l -b -q 'Core/$macro.C("$chunk")'
 echo \$? > "$log_dir/$tag.status"
 EOF

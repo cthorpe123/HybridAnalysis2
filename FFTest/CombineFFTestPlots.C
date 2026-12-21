@@ -9,6 +9,11 @@
 // SpecTruthCVRes) for the variable that was reweighted, and merge the three
 // pngs side by side into a single png. The response matrices in the CV and 
 // special universe are drawn underneath
+//
+// When split by protons (mode TrueNP or TrueRecoNP, see Funcs.h) each reco
+// channel has its own figure, <universe>_CVTimesSpecRes_<reco ch>.png, and
+// is combined with the SpecTruthCVRes plot of the same reco channel, with
+// one row of response matrices per truth channel underneath
 
 ///////////////////////////////////////////////////////////////////////
 // Work out which analysis variable a weight generator reweights
@@ -110,14 +115,14 @@ TH1D* EfficiencyFromResponse(TH2D* h_res,const std::string& name){
 // on a common colour scale, followed by a third panel comparing the
 // efficiency in the two universes
 
-void DrawResponsePair(TH2D* h_cv,TH2D* h_spec,const std::string& spec,const std::string& name){
+void DrawResponsePair(TH2D* h_cv,TH2D* h_spec,const std::string& spec,const std::string& name,const std::string& ttl=""){
 
   TCanvas* c = new TCanvas("c_res","c_res",2400,600);
   c->Divide(3,1);
 
   // Response matrices
   const double z_max = std::max(h_cv->GetMaximum(),h_spec->GetMaximum());
-  std::vector<std::pair<TH2D*,std::string>> hists = {{h_cv,"CV Response"},{h_spec,spec+" Response"}};
+  std::vector<std::pair<TH2D*,std::string>> hists = {{h_cv,"CV Response"+ttl},{h_spec,spec+" Response"+ttl}};
   for(size_t i=0;i<hists.size();i++){
     c->cd(i+1);
     gPad->SetRightMargin(0.15);
@@ -146,7 +151,7 @@ void DrawResponsePair(TH2D* h_cv,TH2D* h_spec,const std::string& spec,const std:
     for(int i=1;i<=h->GetNbinsX();i++) eff_max = std::max(eff_max,h->GetBinContent(i));
   eff_max = eff_max > 0 ? std::min(1.0,1.3*eff_max) : 1.0;
 
-  h_eff_cv->SetTitle("Efficiency");
+  h_eff_cv->SetTitle(("Efficiency"+ttl).c_str());
   h_eff_cv->SetStats(0);
   h_eff_cv->GetXaxis()->SetTitle(h_cv->GetXaxis()->GetTitle());
   h_eff_cv->GetYaxis()->SetTitle("Efficiency");
@@ -174,15 +179,22 @@ void DrawResponsePair(TH2D* h_cv,TH2D* h_spec,const std::string& spec,const std:
 
 ///////////////////////////////////////////////////////////////////////
 
-void CombineFFTestPlots(std::string var_list=""){
+// mode: proton multiplicity split, Inclusive, TrueNP or TrueRecoNP (see Funcs.h),
+// empty uses $DIS_NP_MODE or Inclusive. Selects the channels and the Analysis directory.
+void CombineFFTestPlots(std::string var_list="",std::string mode=""){
 
   gROOT->SetBatch(true);
+
+  if(mode != "") SetNPMode(mode);
+  std::cout << "CombineFFTestPlots: mode " << NPMode() << ", reading from " << AnalysisDir() << std::endl;
+  const std::vector<std::string> channels_t = TrueChannels();
+  const std::vector<std::string> channels_r = RecoChannels();
 
   std::vector<std::string> vars = var_names;
   // Override the variable list from the command line, e.g. root 'Macro.C("MuonMom,W")'
   if(var_list != "") vars = SplitString(var_list);
 
-  const std::string fig_sfx = "_CVTimesSpecRes.png";
+  const std::string fig_base = "_CVTimesSpecRes";
 
   // Cache the indices of the truth plots for each reweighted variable
   std::map<std::string,std::map<std::string,std::string>> truth_index, spectcvr_index;
@@ -206,9 +218,10 @@ void CombineFFTestPlots(std::string var_list=""){
     // Response matrices for the measured variable, binning restored for drawing
     TFile* f_in = TFile::Open((rootfiles+"Histograms.root").c_str());
     hist::MultiChannelHistogramManager mchm(label,true);
+    mchm.SetTrueChannelList(channels_t);
+    mchm.SetRecoChannelList(channels_r);
     mchm.LoadTemplates();
-    TH2D* h_Res_CV = (TH2D*)f_in->Get("Response/CV/h_Signal");
-    mchm.RestoreRes(h_Res_CV);
+    TH2D* h_Res_CV_Raw = (TH2D*)f_in->Get("Response/CV/h_Signal");
 
     int n_made = 0, n_missing = 0;
     std::set<std::string> missing_vars;
@@ -216,9 +229,23 @@ void CombineFFTestPlots(std::string var_list=""){
     for(const auto& fig : figs){
 
       const std::string& name = fig.first;
-      if(name.size() <= fig_sfx.size() || name.compare(name.size()-fig_sfx.size(),fig_sfx.size(),fig_sfx) != 0) continue;
 
-      // name = <generator>_<universe>_CVTimesSpecRes.png
+      // Find which reco channel the figure is for from its suffix,
+      // _CVTimesSpecRes.png when inclusive, _CVTimesSpecRes_<ch>.png when split
+      std::string ch_r = "", fig_sfx = "", ch_sfx = "";
+      for(const std::string& ch : channels_r){
+        const std::string sfx = ch == "All" ? "" : "_"+ch;
+        const std::string full = fig_base+sfx+".png";
+        if(name.size() > full.size() && name.compare(name.size()-full.size(),full.size(),full) == 0){
+          ch_r = ch;
+          fig_sfx = full;
+          ch_sfx = sfx;
+          break;
+        }
+      }
+      if(ch_r == "") continue;
+
+      // name = <generator>_<universe>_CVTimesSpecRes[_<reco ch>].png
       const std::string spec = name.substr(0,name.size()-fig_sfx.size());
       const std::string gen = spec.substr(0,spec.find_last_of('_'));
       const std::string rw_var = ReweightedVar(gen);
@@ -232,7 +259,7 @@ void CombineFFTestPlots(std::string var_list=""){
       const auto& ti = truth_index.at(rw_var);
       const auto& si = spectcvr_index.at(rw_var);
       auto it_t = ti.find(spec+"_Truth.png");
-      auto it_s = si.find(spec+"_SpecTimesCVResStacked.png");
+      auto it_s = si.find(spec+"_SpecTimesCVResStacked"+ch_sfx+".png");
       if(it_t == ti.end() || it_s == si.end()){
         n_missing++;
         missing_vars.insert(rw_var);
@@ -241,30 +268,40 @@ void CombineFFTestPlots(std::string var_list=""){
 
       // Mirror the layout of FFTest_CVTruthSpecRes/Top5 in the output
       std::string rel = fig.second.substr(in_dir.size());
-      rel = rel.substr(0,rel.size()-fig_sfx.size()) + "_Combined.png";
+      rel = rel.substr(0,rel.size()-fig_sfx.size()) + "_Combined" + ch_sfx + ".png";
       const std::string out = out_dir + rel;
       gSystem->mkdir(out.substr(0,out.find_last_of('/')).c_str(),true);
 
-      // Draw the response matrices in the CV and special universe 
+      // Draw the response matrices in the CV and special universe, one
+      // row for each truth channel migrating into this reco channel
       TH2D* h_Res_Spec_Raw = (TH2D*)f_in->Get(("Response/Special/"+spec+"/h_Signal").c_str());
       if(h_Res_Spec_Raw == nullptr){
         std::cout << "  No special response for " << spec << ", skipping" << std::endl;
         continue;
       }
-      TH2D* h_Res_Spec = h_Res_Spec_Raw;
-      mchm.RestoreRes(h_Res_Spec);
-      const std::string res_png = out.substr(0,out.size()-4) + "_Res_tmp.png";
-      DrawResponsePair(h_Res_CV,h_Res_Spec,spec,res_png);
-      delete h_Res_Spec;
+      std::vector<std::vector<std::string>> rows = {{fig.second,it_t->second,it_s->second}};
+      std::vector<std::string> res_pngs;
+      for(const std::string& ch_t : channels_t){
+        const bool inclusive = ch_t == "All" && ch_r == "All";
+        const std::string ttl = inclusive ? "" : " (true "+ch_t+", reco "+ch_r+")";
+        TH2D* h_Res_CV = h_Res_CV_Raw;
+        TH2D* h_Res_Spec = h_Res_Spec_Raw;
+        mchm.RestoreRes(h_Res_CV,ch_t,ch_r);
+        mchm.RestoreRes(h_Res_Spec,ch_t,ch_r);
+        res_pngs.push_back(out.substr(0,out.size()-4) + "_Res_" + ch_t + "_tmp.png");
+        DrawResponsePair(h_Res_CV,h_Res_Spec,spec,res_pngs.back(),ttl);
+        rows.push_back({res_pngs.back()});
+        delete h_Res_CV;
+        delete h_Res_Spec;
+      }
       delete h_Res_Spec_Raw;
 
-      MergePngs({{fig.second,it_t->second,it_s->second},{res_png}},out);
-      gSystem->Unlink(res_png.c_str());
+      MergePngs(rows,out);
+      for(const std::string& png : res_pngs) gSystem->Unlink(png.c_str());
       n_made++;
 
     }
 
-    delete h_Res_CV;
     f_in->Close();
 
     std::cout << "  Made " << n_made << " combined plots in " << out_dir << std::endl;

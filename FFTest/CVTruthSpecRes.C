@@ -12,7 +12,14 @@ using namespace syst;
 // calulated in the CV and special universes, calculate chi2
 // between the CV and each special prediction
 
-void CVTruthSpecRes(std::string var_list=""){
+// mode: proton multiplicity split, Inclusive, TrueNP or TrueRecoNP (see Funcs.h),
+// empty uses $DIS_NP_MODE or Inclusive. Selects the channels and the Analysis directory.
+// The chi2 is calculated across every channel at once (with the full covariance),
+// the plots are drawn separately for each reco channel.
+void CVTruthSpecRes(std::string var_list="",std::string mode=""){
+
+  if(mode != "") SetNPMode(mode);
+  std::cout << "CVTruthSpecRes: mode " << NPMode() << ", reading from " << AnalysisDir() << std::endl;
 
   TLegend* l = new TLegend(0.75,0.75,0.98,0.98);
   TCanvas* c = new TCanvas("c","c");
@@ -32,8 +39,8 @@ void CVTruthSpecRes(std::string var_list=""){
   std::vector<std::string> vars = var_names;
   // Override the variable list from the command line, e.g. root 'Macro.C("MuonMom,W")'
   if(var_list != "") vars = SplitString(var_list);
-  std::vector<std::string> channels_t = {"All"};
-  std::vector<std::string> channels_r = {"All"};
+  std::vector<std::string> channels_t = TrueChannels();
+  std::vector<std::string> channels_r = RecoChannels();
 
   weight::SetWeightFuncs();
   std::vector<std::string> special_univs;
@@ -193,14 +200,26 @@ void CVTruthSpecRes(std::string var_list=""){
         if(s == "NuWro") nuwro_chi2.push_back(std::make_tuple(spec,chi2.first,chi2.second));
         std::cout << "chi2 = " << chi2.first << " ndof = " << chi2.second << " chi2/ndof = " << chi2.first/chi2.second << std::endl;
 
-        // Restore the binnings before drawing
-        for(TH1D*& h : h_v) mchm.Restore(h);
-        mchm.Restore(h_CV_Reco);
-        mchm.Restore(h_CVT_SpecRes);
-
+        // Restore the binning of each reco channel and draw it. Restore returns a new
+        // histogram, so the originals keep the numeric binning for the next universe.
+        // The chi2 printed on each plot is the combined chi2 over all channels.
         gSystem->Exec(("mkdir -p "+plot_dir+"/"+s).c_str());
-        //pfs::DrawStacked(h_v,fill_colors,legs,h_CV_Reco,h_CVT_SpecRes,draw_o,draw_u,dbbw,plot_dir+"/"+s+"/"+spec+"_CVTimesSpecRes.png",chi2); 
-        pfs::DrawStackedRatio(h_v,fill_colors,legs,h_CV_Reco,h_CVT_SpecRes,draw_o,draw_u,dbbw,plot_dir+"/"+s+"/"+spec+"_CVTimesSpecRes.png",chi2); 
+        for(std::string ch : channels_r){
+          const std::string sfx = ch == "All" ? "" : "_"+ch;
+          std::vector<TH1D*> h_v_ch = h_v;
+          for(TH1D*& h : h_v_ch) mchm.Restore(h,ch);
+          TH1D* h_CV_Reco_ch = h_CV_Reco;
+          mchm.Restore(h_CV_Reco_ch,ch);
+          TH1D* h_CVT_SpecRes_ch = h_CVT_SpecRes;
+          mchm.Restore(h_CVT_SpecRes_ch,ch);
+          //pfs::DrawStacked(h_v_ch,fill_colors,legs,h_CV_Reco_ch,h_CVT_SpecRes_ch,draw_o,draw_u,dbbw,plot_dir+"/"+s+"/"+spec+"_CVTimesSpecRes"+sfx+".png",chi2); 
+          pfs::DrawStackedRatio(h_v_ch,fill_colors,legs,h_CV_Reco_ch,h_CVT_SpecRes_ch,draw_o,draw_u,dbbw,plot_dir+"/"+s+"/"+spec+"_CVTimesSpecRes"+sfx+".png",chi2); 
+          for(TH1D* h : h_v_ch) delete h;
+          delete h_CV_Reco_ch;
+          delete h_CVT_SpecRes_ch;
+        }
+
+        delete h_CVT_SpecRes;
 
       }
 

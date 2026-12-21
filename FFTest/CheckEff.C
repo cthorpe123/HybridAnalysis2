@@ -14,16 +14,21 @@
 
 using namespace syst;
 
-void CheckEff(std::string var_list="")
+// mode: proton multiplicity split, Inclusive, TrueNP or TrueRecoNP (see Funcs.h),
+// empty uses $DIS_NP_MODE or Inclusive. Selects the channels and the Analysis directory.
+void CheckEff(std::string var_list="",std::string mode="")
 {
+
+  if(mode != "") SetNPMode(mode);
+  std::cout << "CheckEff: mode " << NPMode() << ", reading from " << AnalysisDir() << std::endl;
 
   // Label and set the branches defining the selection and systematics
   bool draw_truth = true;
   bool draw_hist = true; // Grab the CV from the non-detvar file
   bool draw_o = true, draw_u = true;
 
-  std::vector<std::string> channels_t = {"1p", "2p"};
-  std::vector<std::string> channels_r = {"1p", "2p"};
+  std::vector<std::string> channels_t = TrueChannels();
+  std::vector<std::string> channels_r = RecoChannels();
 
   std::vector<std::string> vars = {"NProt", "ProtonKE", "Channel"};
   // Override the variable list from the command line, e.g. root 'Macro.C("MuonMom,W")'
