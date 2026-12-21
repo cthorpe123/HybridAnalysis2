@@ -8,6 +8,7 @@
 #include "BinningFuncs.h"
 #include "PlotFuncs.h"
 #include "MultiChannelHistograms.h"
+#include "ChannelPlotFuncs.h"
 
 using namespace syst;
 
@@ -31,7 +32,15 @@ std::string StripUniverseSuffix(const std::string& name){
 // for each systematic, the response matrix in every universe (read from
 // Histograms.root, since MakeFoldingIngredients.C doesn't copy those in).
 
-void PlotFoldingIngredients(std::string var_list=""){
+// mode: proton multiplicity split, Inclusive, TrueNP or TrueRecoNP (see Funcs.h),
+// empty uses $DIS_NP_MODE or Inclusive. Selects the channels and the Analysis directory.
+// One plot for each truth or reco channel, and one response matrix for each pair of them. The
+// covariances cover all of the reco channels at once, so are drawn against reco bin number
+// when split by reco protons.
+void PlotFoldingIngredients(std::string var_list="",std::string mode=""){
+
+  if(mode != "") SetNPMode(mode);
+  std::cout << "PlotFoldingIngredients: mode " << NPMode() << ", reading from " << AnalysisDir() << std::endl;
 
   std::vector<std::string> vars = {"MuonMom"};
   // Override the variable list from the command line, e.g. root 'Macro.C("MuonMom,W")'
@@ -69,23 +78,35 @@ void PlotFoldingIngredients(std::string var_list=""){
     // to be run through RestoreRes to get the physical binning back, same
     // as MakeFoldingIngredients.C does for the regular histograms
     hist::MultiChannelHistogramManager mchm(var,true);
+    mchm.SetTrueChannelList(TrueChannels());
+    mchm.SetRecoChannelList(RecoChannels());
     mchm.LoadTemplates();
 
-    // Raw response matrices carry no axis titles, unlike the 1D histograms
-    // (whose titles come along for free when Restore() clones the binning
-    // template). Grab the variable's axis title off the restored CV truth
-    // histogram instead, and label the response matrices' axes with it.
-    std::string axis_title;
+    // Draw a raw response matrix, one plot for each pair of truth and reco channels
+    auto DrawResponse = [&](const TH2D* h_raw,const std::string& base){
+      for(const std::string& ch_t : mchm.Channels(true)){
+        for(const std::string& ch_r : mchm.Channels(false)){
+          const bool inclusive = ch_t == "All" && ch_r == "All";
+          TH2D* h_res = (TH2D*)h_raw->Clone("h_res");
+          TH2D* h_res_r = h_res;
+          mchm.RestoreRes(h_res_r,ch_t,ch_r);
+          std::string name = base+(inclusive ? "" : "_"+ch_t+"_"+ch_r)+".png";
+          pfs::Draw2DHist(h_res_r,name);
+          std::cout << "Wrote " << name << std::endl;
+          delete h_res;
+          delete h_res_r;
+        }
+      }
+    };
 
     // Draw the CV truth-level distribution, also read from Histograms.root
     if(f_hist && !f_hist->IsZombie()){
       TH1D* h_truth_cv = (TH1D*)f_hist->Get("Truth/CV/h_Signal");
       if(h_truth_cv){
         TH1D* h_truth_cv_r = (TH1D*)h_truth_cv->Clone("h_truth_cv");
-        mchm.Restore(h_truth_cv_r,"All",true);
-        axis_title = h_truth_cv_r->GetXaxis()->GetTitle();
+        mchm.RestoreUnlessSplit(h_truth_cv_r,true);
         std::string name = plot_dir+"CV_Truth.png";
-        pfs::DrawUnstacked({h_truth_cv_r},{kBlack},{"Truth"},draw_o,draw_u,false,true,name);
+        pfs::DrawUnstackedChannels(mchm,true,{h_truth_cv_r},{kBlack},{"Truth"},draw_o,draw_u,false,true,name);
         std::cout << "Wrote " << name << std::endl;
         delete h_truth_cv_r;
       }
@@ -102,7 +123,7 @@ void PlotFoldingIngredients(std::string var_list=""){
         TH1D* h_gen_truth = (TH1D*)f_gen->Get(("h_xsec_"+var+"_"+gen).c_str());
         if(!h_gen_truth) continue;
         std::string name = plot_dir+gen+"_CV_Truth.png";
-        pfs::DrawUnstacked({h_gen_truth},{colors.at(i_g % colors.size())},{gen},draw_o,draw_u,false,true,name);
+        pfs::DrawUnstackedChannels(mchm,true,{h_gen_truth},{colors.at(i_g % colors.size())},{gen},draw_o,draw_u,false,true,name);
         std::cout << "Wrote " << name << std::endl;
       }
     }
@@ -114,28 +135,14 @@ void PlotFoldingIngredients(std::string var_list=""){
       TH1D* h_gen_pred = (TH1D*)f_in->Get(("CV/"+gen).c_str());
       if(!h_gen_pred) continue;
       std::string name = plot_dir+gen+"_CV_Pred.png";
-      pfs::DrawUnstacked({h_gen_pred},{colors.at(i_g % colors.size())},{gen},draw_o,draw_u,false,true,name);
+      pfs::DrawUnstackedChannels(mchm,false,{h_gen_pred},{colors.at(i_g % colors.size())},{gen},draw_o,draw_u,false,true,name);
       std::cout << "Wrote " << name << std::endl;
     }
-
-    auto SetResponseAxisTitles = [&](TH2D* h){
-      if(axis_title.empty()) return;
-      //h->GetXaxis()->SetTitle(axis_title.c_str());
-      //h->GetYaxis()->SetTitle(axis_title.c_str());
-    };
 
     // Draw the CV response matrix, also read from Histograms.root
     if(f_hist && !f_hist->IsZombie()){
       TH2D* h_res_cv = (TH2D*)f_hist->Get("Response/CV/h_Signal");
-      if(h_res_cv){
-        TH2D* h_res_cv_r = (TH2D*)h_res_cv->Clone("h_res_cv");
-        mchm.RestoreRes(h_res_cv_r);
-        SetResponseAxisTitles(h_res_cv_r);
-        std::string name = plot_dir+"CV_Response.png";
-        pfs::Draw2DHist(h_res_cv_r,name);
-        std::cout << "Wrote " << name << std::endl;
-        delete h_res_cv_r;
-      }
+      if(h_res_cv) DrawResponse(h_res_cv,plot_dir+"CV_Response");
     }
 
     TDirectory* d_vars = f_in->GetDirectory("Vars");
@@ -166,26 +173,11 @@ void PlotFoldingIngredients(std::string var_list=""){
           int i_s = std::distance(sys_str.begin(),it_ms);
           for(int i_u=0;i_u<std::min<int>(sys_nuniv.at(i_s),n_max);i_u++){
             TH2D* h_res = (TH2D*)f_hist->Get(("Response/Vars/"+sys+"/h_Signal_"+std::to_string(i_u)).c_str());
-            if(!h_res) continue;
-            TH2D* h_res_r = (TH2D*)h_res->Clone("h_res");
-            mchm.RestoreRes(h_res_r);
-            SetResponseAxisTitles(h_res_r);
-            std::string name = plot_dir_sys+"Response_"+std::to_string(i_u)+".png";
-            pfs::Draw2DHist(h_res_r,name);
-            std::cout << "Wrote " << name << std::endl;
-            delete h_res_r;
+            if(h_res) DrawResponse(h_res,plot_dir_sys+"Response_"+std::to_string(i_u));
           }
         } else {
           TH2D* h_res = (TH2D*)f_hist->Get(("Response/Vars/"+sys+"/h_Signal").c_str());
-          if(h_res){
-            TH2D* h_res_r = (TH2D*)h_res->Clone("h_res");
-            mchm.RestoreRes(h_res_r);
-            SetResponseAxisTitles(h_res_r);
-            std::string name = plot_dir_sys+"Response.png";
-            pfs::Draw2DHist(h_res_r,name);
-            std::cout << "Wrote " << name << std::endl;
-            delete h_res_r;
-          }
+          if(h_res) DrawResponse(h_res,plot_dir_sys+"Response");
         }
       }
 
@@ -222,7 +214,7 @@ void PlotFoldingIngredients(std::string var_list=""){
           for(size_t i=0;i<h_diff_v.size();i++) cols.push_back(colors.at(i % colors.size()));
 
           std::string name = plot_dir_sys+gen+"_"+ref_name+"Minus.png";
-          pfs::DrawUnstacked(h_diff_v,cols,legs,draw_o,draw_u,false,true,name);
+          pfs::DrawUnstackedChannels(mchm,false,h_diff_v,cols,legs,draw_o,draw_u,false,true,name);
           std::cout << "Wrote " << name << std::endl;
 
           for(TH1D* h : h_diff_v) delete h;
@@ -273,7 +265,8 @@ void PlotFoldingIngredients(std::string var_list=""){
 
           std::string name = group_order.size() > 1 ? plot_dir_sys+subdir+"_"+prefix+".png"
                                                      : plot_dir_sys+subdir+".png";
-          pfs::DrawUnstacked(h_v,cols,legs,draw_o,draw_u,false,true,name);
+          // Everything is in reco space other than the generators' truth predictions
+          pfs::DrawUnstackedChannels(mchm,prefix == "Truth",h_v,cols,legs,draw_o,draw_u,false,true,name);
           std::cout << "Wrote " << name << std::endl;
 
           for(TH1D* h : h_v) delete h;
@@ -322,7 +315,7 @@ void PlotFoldingIngredients(std::string var_list=""){
         for(size_t i=0;i<h_diff_v.size();i++) cols.push_back(colors.at(i % colors.size()));
 
         std::string name = plot_dir+"CV_"+ref_name+"MinusGenerators.png";
-        pfs::DrawUnstacked(h_diff_v,cols,legs,draw_o,draw_u,false,true,name);
+        pfs::DrawUnstackedChannels(mchm,false,h_diff_v,cols,legs,draw_o,draw_u,false,true,name);
         std::cout << "Wrote " << name << std::endl;
 
         for(TH1D* h : h_diff_v) delete h;

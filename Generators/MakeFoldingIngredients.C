@@ -16,7 +16,15 @@ using namespace binning;
 // and generate covariance matrices needed for studies on different
 // data release recipes
 
-void MakeFoldingIngredients(std::string var_list=""){
+// mode: proton multiplicity split, Inclusive, TrueNP or TrueRecoNP (see Funcs.h),
+// empty uses $DIS_NP_MODE or Inclusive. Selects the channels and the Analysis directory.
+// When split by reco protons, FFGenerators.root keeps all of the reco channels together in
+// the numeric binning scheme used by Histograms.root, so the covariances include the 
+// correlations between channels.
+void MakeFoldingIngredients(std::string var_list="",std::string mode=""){
+
+  if(mode != "") SetNPMode(mode);
+  std::cout << "MakeFoldingIngredients: mode " << NPMode() << ", writing to " << AnalysisDir() << std::endl;
 
   bool load_asimov = true;
   std::vector<std::string> vars = var_names;
@@ -38,6 +46,8 @@ void MakeFoldingIngredients(std::string var_list=""){
     if(!FilesExist(required,var)) continue;
 
     hist::MultiChannelHistogramManager mchm(var,true);
+    mchm.SetTrueChannelList(TrueChannels());
+    mchm.SetRecoChannelList(RecoChannels());
     mchm.LoadTemplates();    
 
     std::vector<TH1D*> h_v;
@@ -72,11 +82,11 @@ void MakeFoldingIngredients(std::string var_list=""){
     std::vector<TH1D*> h_gen_ff_cv_v;
     for(std::string gen : generators){
       TH1D* h_truth = (TH1D*)f_gen->Get(("h_xsec_"+var+"_"+gen).c_str());
-      mchm.Restore(h_truth,"All",true);
+      mchm.RestoreUnlessSplit(h_truth,true);
       h_truth->GetYaxis()->SetTitle("d#sigma (10^{-38} cm^{2})");
       h_truth->Write((gen+"_Truth").c_str());
       h_gen_ff_cv_v.push_back(Multiply(h_truth,h_res_cv,"h_xsec_ff_"+gen)); 
-      mchm.Restore(h_gen_ff_cv_v.back());
+      mchm.RestoreUnlessSplit(h_gen_ff_cv_v.back());
       h_gen_ff_cv_v.back()->GetYaxis()->SetTitle("d#sigma (10^{-38} cm^{2})");
       h_gen_ff_cv_v.back()->Write(gen.c_str()); 
     }
@@ -84,7 +94,7 @@ void MakeFoldingIngredients(std::string var_list=""){
     // Also write the data and background
     TH1D* h_bg_cv = (TH1D*)f_hist->Get("Reco/CV/h_AllBG");
     CrossSectionH(h_bg_cv,POT);
-    mchm.Restore(h_bg_cv);
+    mchm.RestoreUnlessSplit(h_bg_cv);
     h_bg_cv->GetYaxis()->SetTitle("d#sigma (10^{-38} cm^{2})");
     h_bg_cv->Write("BG");
 
@@ -92,7 +102,7 @@ void MakeFoldingIngredients(std::string var_list=""){
                                 : (TH1D*)f_hist->Get("Reco/CV/h_Data")->Clone("h_reco_data");
 
     CrossSectionH(h_reco_data,POT);
-    mchm.Restore(h_reco_data);
+    mchm.RestoreUnlessSplit(h_reco_data);
     h_reco_data->GetYaxis()->SetTitle("d#sigma (10^{-38} cm^{2})");
     h_reco_data->Write("Data");
 
@@ -113,7 +123,7 @@ void MakeFoldingIngredients(std::string var_list=""){
     TH2D* h_cov_data_stat = blinded ? (TH2D*)f_hist->Get("Reco/Cov/EstDataStat/Cov_Tot") 
                                     : (TH2D*)f_hist->Get("Reco/Cov/MCStat/Cov_Data");
     CrossSectionCov(h_cov_data_stat,POT);
-    mchm.Restore(h_cov_data_stat); 
+    mchm.RestoreUnlessSplit(h_cov_data_stat); 
     h_cov_data_stat->Write("h_Cov");
 
     f_out->cd();
@@ -122,7 +132,7 @@ void MakeFoldingIngredients(std::string var_list=""){
 
     TH2D* h_cov_bg_mc_stat = (TH2D*)f_hist->Get("Reco/Cov/MCStat/Cov_AllBG");
     CrossSectionCov(h_cov_bg_mc_stat,POT);
-    mchm.Restore(h_cov_bg_mc_stat);
+    mchm.RestoreUnlessSplit(h_cov_bg_mc_stat);
     h_cov_bg_mc_stat->Write("h_Cov");
 
     f_out->cd();
@@ -140,7 +150,7 @@ void MakeFoldingIngredients(std::string var_list=""){
       for(int i_u=0;i_u<sys_nuniv.at(i_s);i_u++){
         h_bg_v.push_back((TH1D*)f_hist->Get(("Reco/Vars/"+sys+"/h_AllBG_"+std::to_string(i_u)).c_str()));
         CrossSectionH(h_bg_v.back(),POT);
-        mchm.Restore(h_bg_v.back());
+        mchm.RestoreUnlessSplit(h_bg_v.back());
         h_bg_v.back()->GetYaxis()->SetTitle("d#sigma (10^{-38} cm^{2})");
         h_bg_v.back()->Write(("BG_"+std::to_string(i_u)).c_str());
       }
@@ -151,7 +161,7 @@ void MakeFoldingIngredients(std::string var_list=""){
       f_out->cd(("Cov/"+sys+"/BG").c_str());
       TH2D *c,*fc;
       CalcCovMultisim(sys,h_bg_v,c,fc);
-      mchm.Restore(c);
+      mchm.RestoreUnlessSplit(c);
       c->Write("Cov_BG");
 
       if(i_s != kFlux){
@@ -196,7 +206,7 @@ void MakeFoldingIngredients(std::string var_list=""){
       f_out->cd(("Vars/"+sys+"/BG").c_str());
       TH1D* h = (TH1D*)f_hist->Get(("Reco/Vars/"+sys+"/h_AllBG").c_str());
       CrossSectionH(h,POT);
-      mchm.Restore(h);
+      mchm.RestoreUnlessSplit(h);
       h->GetYaxis()->SetTitle("d#sigma (10^{-38} cm^{2})");
       h->Write("BG");
 
@@ -205,7 +215,7 @@ void MakeFoldingIngredients(std::string var_list=""){
       f_out->cd(("Cov/"+sys+"/BG").c_str());
       TH2D *c,*fc;
       CalcCovUnisim(sys,h_bg_cv,h,c,fc);
-      mchm.Restore(c);
+      mchm.RestoreUnlessSplit(c);
       c->Write("Cov_BG");
 
       f_out->cd();
@@ -239,7 +249,7 @@ void MakeFoldingIngredients(std::string var_list=""){
     if(add_detvars){
  
       TH1D* h_detvar_bg_cv = (TH1D*)f_detvar->Get("Reco/CV/h_AllBG");
-      mchm.Restore(h_detvar_bg_cv);
+      mchm.RestoreUnlessSplit(h_detvar_bg_cv);
 
       // Ratio to rescale detvars as they're not scaled to same POT
       // This is the scale (including division by flux and targets) to 
@@ -276,7 +286,7 @@ void MakeFoldingIngredients(std::string var_list=""){
         f_out->mkdir(("Vars/"+sys+"/BG").c_str());
         f_out->cd(("Vars/"+sys+"/BG").c_str());
         TH1D* h = (TH1D*)f_detvar->Get(("Reco/Vars/"+sys+"/h_AllBG").c_str());
-        mchm.Restore(h);
+        mchm.RestoreUnlessSplit(h);
         h->Scale(scale);
 
         h->GetYaxis()->SetTitle("d#sigma (10^{-38} cm^{2})");
@@ -287,7 +297,7 @@ void MakeFoldingIngredients(std::string var_list=""){
         f_out->cd(("Cov/"+sys+"/BG").c_str());
         TH2D *c,*fc;
         CalcCovUnisim(sys,h_detvar_bg_cv,h,c,fc);
-        mchm.Restore(c);
+        mchm.RestoreUnlessSplit(c);
         c->Write("Cov_BG");
 
         f_out->cd();
@@ -334,7 +344,7 @@ void MakeFoldingIngredients(std::string var_list=""){
 
       if(!alt_method) CrossSectionH(h_data_v.back(),POT*ratio);
       else CrossSectionH(h_data_v.back(),POT);
-      mchm.Restore(h_data_v.back());
+      mchm.RestoreUnlessSplit(h_data_v.back());
       h_data_v.back()->GetYaxis()->SetTitle("d#sigma (10^{-38} cm^{2})");
       h_data_v.back()->Write(("Data_"+std::to_string(i_u)).c_str());
     }
@@ -344,7 +354,7 @@ void MakeFoldingIngredients(std::string var_list=""){
     f_out->cd("Cov/Flux/Data");
     TH2D *c,*fc;
     CalcCovMultisim("Flux",h_data_v,c,fc);
-    mchm.Restore(c);
+    mchm.RestoreUnlessSplit(c);
     c->Write("Cov_Data");
 
     f_out->cd();
@@ -363,7 +373,7 @@ void MakeFoldingIngredients(std::string var_list=""){
       if(!alt_method) CrossSectionH(h_bgs_data_v.back(),POT*ratio);
       else CrossSectionH(h_bgs_data_v.back(),POT);
 
-      mchm.Restore(h_bgs_data_v.back());
+      mchm.RestoreUnlessSplit(h_bgs_data_v.back());
       h_bgs_data_v.back()->GetYaxis()->SetTitle("d#sigma (10^{-38} cm^{2})");
       h_bgs_data_v.back()->Write(("BGSData_"+std::to_string(i_u)).c_str());
     }
@@ -373,7 +383,7 @@ void MakeFoldingIngredients(std::string var_list=""){
     f_out->cd("Cov/Flux/BGSData");
     TH2D *c_flux,*fc_flux;
     CalcCovMultisim("Flux",h_bgs_data_v,c_flux,fc_flux);
-    mchm.Restore(c_flux);
+    mchm.RestoreUnlessSplit(c_flux);
     c_flux->Write("Cov_BGSData");
 
 
@@ -396,7 +406,7 @@ void MakeFoldingIngredients(std::string var_list=""){
         for(int i_u=0;i_u<sys_nuniv.at(i_s);i_u++){
           TH2D* h_res = (TH2D*)f_hist->Get(("Response/Vars/"+sys+"/h_Signal_"+std::to_string(i_u)).c_str());
           h.push_back(Multiply(h_gen_truth,h_res,"Pred_"+std::to_string(i_u)));
-          mchm.Restore(h.back());
+          mchm.RestoreUnlessSplit(h.back());
           h.back()->GetYaxis()->SetTitle("d#sigma (10^{-38} cm^{2})");
           h.back()->Write(("Pred_"+std::to_string(i_u)).c_str());
         }
@@ -405,7 +415,7 @@ void MakeFoldingIngredients(std::string var_list=""){
         f_out->cd(("Cov/"+sys+"/"+gen).c_str());
         TH2D *c,*fc;
         CalcCovMultisim(sys,h,c,fc);
-        mchm.Restore(c);
+        mchm.RestoreUnlessSplit(c);
         c->Write("Cov_Pred");
       }
 
@@ -416,7 +426,7 @@ void MakeFoldingIngredients(std::string var_list=""){
         f_out->mkdir(("Vars/"+sys+"/"+gen).c_str());
         f_out->cd(("Vars/"+sys+"/"+gen).c_str());
         TH1D* h = Multiply(h_gen_truth,(TH2D*)f_hist->Get(("Response/Vars/"+sys+"/h_Signal").c_str()),"Pred");
-        mchm.Restore(h);
+        mchm.RestoreUnlessSplit(h);
         h->GetYaxis()->SetTitle("d#sigma (10^{-38} cm^{2})");
         h->Write("Pred");
 
@@ -425,7 +435,7 @@ void MakeFoldingIngredients(std::string var_list=""){
         f_out->cd(("Cov/"+sys+"/"+gen).c_str());
         TH2D *c,*fc;
         CalcCovUnisim(sys,h_gen_ff_cv_v.at(i_g),h,c,fc);
-        mchm.Restore(c);
+        mchm.RestoreUnlessSplit(c);
         c->Write("Cov_Pred");
       }
 
@@ -435,7 +445,7 @@ void MakeFoldingIngredients(std::string var_list=""){
         f_out->mkdir(("Vars/DetvarCV/"+gen).c_str());
         f_out->cd(("Vars/DetvarCV/"+gen).c_str());
         TH1D* h = Multiply(h_gen_truth,(TH2D*)f_detvar->Get("Response/CV/h_Signal"),"Pred");
-        mchm.Restore(h);
+        mchm.RestoreUnlessSplit(h);
         h->GetYaxis()->SetTitle("d#sigma (10^{-38} cm^{2})");
         h->Write("Pred");
 
@@ -446,7 +456,7 @@ void MakeFoldingIngredients(std::string var_list=""){
           f_out->mkdir(("Vars/"+sys+"/"+gen).c_str());
           f_out->cd(("Vars/"+sys+"/"+gen).c_str());
           TH1D* h = Multiply(h_gen_truth,(TH2D*)f_detvar->Get(("Response/Vars/"+sys+"/h_Signal").c_str()),"Pred");
-          mchm.Restore(h);
+          mchm.RestoreUnlessSplit(h);
           h->GetYaxis()->SetTitle("d#sigma (10^{-38} cm^{2})");
           h->Write("Pred");
 
@@ -455,7 +465,7 @@ void MakeFoldingIngredients(std::string var_list=""){
           f_out->cd(("Cov/"+sys+"/"+gen).c_str());
           TH2D *c,*fc;
           CalcCovUnisim(sys,h_gen_ff_cv_v.at(i_g),h,c,fc);
-          mchm.Restore(c);
+          mchm.RestoreUnlessSplit(c);
           c->Write("Cov_Pred");
 
         }
@@ -483,7 +493,7 @@ void MakeFoldingIngredients(std::string var_list=""){
         TH2D* h_res = (TH2D*)f_hist->Get(("Response/Vars/Flux/h_Signal_"+std::to_string(i_u)).c_str());
         h_gen_ff_flux_v.push_back(Multiply(h_gen_truth_flux,h_res,Form("h_gen_f%i",i_u))); // Gen in reco space in flux universe
         delete h_gen_truth_flux;
-        mchm.Restore(h_gen_ff_flux_v.back());
+        mchm.RestoreUnlessSplit(h_gen_ff_flux_v.back());
         h_gen_ff_flux_v.back()->GetYaxis()->SetTitle("d#sigma (10^{-38} cm^{2})");
         h_gen_ff_flux_v.back()->Write(("Pred_"+std::to_string(i_u)).c_str());
       }

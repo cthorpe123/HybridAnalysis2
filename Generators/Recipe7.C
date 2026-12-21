@@ -8,6 +8,7 @@
 #include "BinningFuncs.h"
 #include "PlotFuncs.h"
 #include "MultiChannelHistograms.h"
+#include "ChannelPlotFuncs.h"
 
 using namespace syst;
 
@@ -23,7 +24,14 @@ using namespace syst;
 // to get their residual covariance matrices. Assume the FCov blocks from
 // the first generator are valid for the others.
 
-void Recipe7(std::string var_list=""){
+// mode: proton multiplicity split, Inclusive, TrueNP or TrueRecoNP (see Funcs.h),
+// empty uses $DIS_NP_MODE or Inclusive. Selects the channels and the Analysis directory.
+// When split by reco protons the covariances cover all of the reco channels at once, so are
+// drawn against reco bin number. The fractional errors are drawn separately for each channel.
+void Recipe7(std::string var_list="",std::string mode=""){
+
+  if(mode != "") SetNPMode(mode);
+  std::cout << "Recipe7: mode " << NPMode() << ", writing to " << AnalysisDir() << std::endl;
 
   std::vector<std::string> vars = {"MuonMom"};
   //std::vector<std::string> vars = var_names;
@@ -44,6 +52,12 @@ void Recipe7(std::string var_list=""){
 
     std::string plot_dir = AnalysisDir()+"/"+var+"/Plots/Recipe7/";
     gSystem->Exec(("mkdir -p " + plot_dir).c_str());
+
+    // Binning templates, used to draw each reco channel
+    hist::MultiChannelHistogramManager mchm(var,true);
+    mchm.SetTrueChannelList(TrueChannels());
+    mchm.SetRecoChannelList(RecoChannels());
+    mchm.LoadTemplates();
 
     TFile* f_in = TFile::Open((AnalysisDir()+"/"+var+"/rootfiles/FFGenerators.root").c_str());
     TFile* f_out = new TFile((AnalysisDir()+"/"+var+"/rootfiles/Recipe7.root").c_str(),"RECREATE");
@@ -247,7 +261,7 @@ void Recipe7(std::string var_list=""){
       h_fe_v.back()->Write("FE_Total");
       legs.push_back("Total");
       cols.push_back(1);
-      pfs::DrawUnstacked(h_fe_v,cols,legs,draw_o,draw_u,false,false,plot_dir+"FE_"+gen+".png");
+      pfs::DrawUnstackedChannels(mchm,false,h_fe_v,cols,legs,draw_o,draw_u,false,false,plot_dir+"FE_"+gen+".png");
 
     }
 

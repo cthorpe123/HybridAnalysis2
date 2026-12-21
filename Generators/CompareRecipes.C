@@ -8,10 +8,35 @@
 #include "BinningFuncs.h"
 #include "PlotFuncs.h"
 #include "MultiChannelHistograms.h"
+#include "ChannelPlotFuncs.h"
 
 using namespace syst;
 
-void CompareRecipes(std::string var_list=""){
+// Chi2 across every reco channel at once, using the full covariance. Copies the bins being
+// used into histograms without any gaps first, as the under/overflow bins of the different
+// channels are spread throughout the numeric binning scheme when split by reco protons.
+
+std::pair<double,int> ChannelChi2(const hist::MultiChannelHistogramManager& mchm,const TH1D* h1,const TH1D* h2,const TH2D* h_cov,bool over,bool under,bool diag_only){
+  const std::vector<int> bins = mchm.NumericBins(over,under);
+  const int n = bins.size();
+  TH1D h1_c("h1_c","",n,0,n), h2_c("h2_c","",n,0,n);
+  TH2D h_cov_c("h_cov_c","",n,0,n,n,0,n);
+  for(int i=0;i<n;i++){
+    h1_c.SetBinContent(i+1,h1->GetBinContent(bins.at(i)));
+    h2_c.SetBinContent(i+1,h2->GetBinContent(bins.at(i)));
+    for(int j=0;j<n;j++) h_cov_c.SetBinContent(i+1,j+1,h_cov->GetBinContent(bins.at(i),bins.at(j)));
+  }
+  return Chi2(&h1_c,&h2_c,&h_cov_c,false,false,diag_only);
+}
+
+// mode: proton multiplicity split, Inclusive, TrueNP or TrueRecoNP (see Funcs.h),
+// empty uses $DIS_NP_MODE or Inclusive. Selects the channels and the Analysis directory.
+// The chi2 is calculated across every reco channel at once (with the full covariance),
+// the plots are drawn separately for each reco channel.
+void CompareRecipes(std::string var_list="",std::string mode=""){
+
+  if(mode != "") SetNPMode(mode);
+  std::cout << "CompareRecipes: mode " << NPMode() << ", reading from " << AnalysisDir() << std::endl;
 
   std::vector<std::string> vars = var_names;
   // Override the variable list from the command line, e.g. root 'Macro.C("MuonMom,W")'
@@ -47,6 +72,12 @@ void CompareRecipes(std::string var_list=""){
                                        : AnalysisDir()+"/"+var+"/Plots/CompareRecipesShape/";
     
     gSystem->Exec(("mkdir -p " + plot_dir).c_str());
+
+    // Binning templates, used to draw each reco channel
+    hist::MultiChannelHistogramManager mchm(var,true);
+    mchm.SetTrueChannelList(TrueChannels());
+    mchm.SetRecoChannelList(RecoChannels());
+    mchm.LoadTemplates();
 
     // Open the files contianing the different recipes 
     std::vector<TFile*> f_in_v;
@@ -87,7 +118,7 @@ void CompareRecipes(std::string var_list=""){
       for(std::string sys : sys_v){
         std::vector<TH1D*> fe_v = h_fe_m[sys].at(i_g);
         fe_v.at(0)->GetYaxis()->SetTitle("Frac. Unc.");
-        pfs::DrawUnstacked(fe_v,styles,recipe_names,draw_o,draw_u,false,false,plot_dir_gen+"FE_"+sys+".png");
+        pfs::DrawUnstackedChannels(mchm,false,fe_v,styles,recipe_names,draw_o,draw_u,false,false,plot_dir_gen+"FE_"+sys+".png");
       }
 
       // Compute the total FE from unisims
@@ -100,7 +131,7 @@ void CompareRecipes(std::string var_list=""){
         h_fe_unisim_v.push_back((TH1D*)h_pred->Clone(("h_fe_unisim_"+recipes.at(i_r)).c_str()));
         MakeFEHist(h_fe_unisim_v.back(),h_pred,h_cov_unisim_v.back()); 
       }
-      pfs::DrawUnstacked(h_fe_unisim_v,styles,recipe_names,draw_o,draw_u,false,false,plot_dir_gen+"FE_Unisim.png");
+      pfs::DrawUnstackedChannels(mchm,false,h_fe_unisim_v,styles,recipe_names,draw_o,draw_u,false,false,plot_dir_gen+"FE_Unisim.png");
 
       // Compute the total FE from the detvars
       if(add_detvars){
@@ -113,7 +144,7 @@ void CompareRecipes(std::string var_list=""){
           h_fe_detvar_v.push_back((TH1D*)h_pred->Clone(("h_fe_detvar_"+recipes.at(i_r)).c_str()));
           MakeFEHist(h_fe_detvar_v.back(),h_pred,h_cov_detvar_v.back()); 
         }
-        pfs::DrawUnstacked(h_fe_detvar_v,styles,recipe_names,draw_o,draw_u,false,false,plot_dir_gen+"FE_Detvar.png");
+        pfs::DrawUnstackedChannels(mchm,false,h_fe_detvar_v,styles,recipe_names,draw_o,draw_u,false,false,plot_dir_gen+"FE_Detvar.png");
       }
 
 
@@ -131,15 +162,15 @@ void CompareRecipes(std::string var_list=""){
         h_cov_pred->Add(h_cov_m["DataStat"].at(i_g).at(i_r),-1);
         */
 
-        std::pair<double,int> chi2 = Chi2(h_pred,h_data,h_cov,draw_o,draw_u,false);
+        std::pair<double,int> chi2 = ChannelChi2(mchm,h_pred,h_data,h_cov,draw_o,draw_u,false);
         chi2_v.back().push_back(chi2);
         std::cout << "Recipe " << i_r+1 << " "  << var << " " << gen << ", chi2/ndof = " << chi2.first << "/" << chi2.second << " = " << chi2.first/chi2.second << std::endl;
         
-        std::pair<double,int> chi2_diag = Chi2(h_pred,h_data,h_cov,draw_o,draw_u,true);
+        std::pair<double,int> chi2_diag = ChannelChi2(mchm,h_pred,h_data,h_cov,draw_o,draw_u,true);
         std::cout << "Recipe " << i_r+1 << " "  << var << " " << gen << ", chi2/ndof = " << chi2_diag.first << "/" << chi2_diag.second << " = " << chi2_diag.first/chi2_diag.second << std::endl;
         
         std::string leg = gen + ", chi2/ndof = " + to_string_with_precision(chi2.first/chi2.second,2);
-        pfs::DrawUnstacked({h_data,h_pred},{1,(int)i_g+2},{"Data",leg},draw_o,draw_u,true,true,plot_dir_gen+"Test_"+recipes.at(i_r)+".png");
+        pfs::DrawUnstackedChannels(mchm,false,{h_data,h_pred},{1,(int)i_g+2},{"Data",leg},draw_o,draw_u,true,true,plot_dir_gen+"Test_"+recipes.at(i_r)+".png");
 
       }
 
@@ -164,7 +195,7 @@ void CompareRecipes(std::string var_list=""){
       cols.push_back(1);
       legs.push_back("Asimov Data");
 
-      pfs::DrawUnstacked(h_pred_v,cols,legs,draw_o,draw_u,true,true,plot_dir+"Test_"+recipes.at(i_r)+".png");
+      pfs::DrawUnstackedChannels(mchm,false,h_pred_v,cols,legs,draw_o,draw_u,true,true,plot_dir+"Test_"+recipes.at(i_r)+".png");
 
       for(TH1D* hh : h_pred_v) delete hh;
     }

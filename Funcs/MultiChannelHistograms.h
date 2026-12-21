@@ -44,6 +44,16 @@ class MultiChannelHistogramManager {
     void Restore(TH2D*& h,std::string ch="All",bool truth=false) const;
     void RestoreRes(TH2D*& h,std::string ch_t="All",std::string ch_r="All") const;
 
+    // Tools for working with all of the channels at once in the numeric binning scheme
+    const std::vector<std::string>& Channels(bool truth=false) const { return truth ? _ch_list_t : _ch_list_r; }
+    bool IsSplit(bool truth=false) const { return Channels(truth).size() > 1; }
+    int NumericBin(double var,std::string ch="All",bool truth=false) const;
+    std::vector<int> NumericBins(bool over,bool under,bool truth=false) const;
+    TH1D* MakeNumericHist(std::string name,bool truth=false) const;
+    void RestoreUnlessSplit(TH1D*& h,bool truth=false) const;
+    void RestoreUnlessSplit(TH2D*& h,bool truth=false) const;
+    TH1D* GetChannel(const TH1D* h,std::string ch="All",bool truth=false) const;
+
   private:
 
     const std::string _label;
@@ -394,8 +404,9 @@ void MultiChannelHistogramManager::Restore(TH2D*& h,std::string ch,bool truth) c
 
   TH2D* h_out = Make2DHist(name,truth ? _h_tp_truth_v.at(ch_idx) : _h_tp_v.at(ch_idx));
 
-  for(int i=0;i<h->GetNbinsX()+2;i++){
-    for(int j=0;j<h->GetNbinsY()+2;j++){
+  // Loop over the bins of this channel only, anything beyond them would be written into its overflow
+  for(int i=0;i<h_out->GetNbinsX()+2;i++){
+    for(int j=0;j<h_out->GetNbinsY()+2;j++){
       h_out->SetBinContent(i,j,h->GetBinContent(i+offset,j+offset));
       h_out->SetBinError(i,j,h->GetBinError(i+offset,j+offset));
     }
@@ -457,6 +468,87 @@ void MultiChannelHistogramManager::RestoreRes(TH2D*& h,std::string ch_t,std::str
   h->GetYaxis()->SetTitle(y_label);
   h->SetDirectory(0);
 
+}
+
+///////////////////////////////////////////////////////////////////////
+// Bin of the numeric binning scheme a value belongs to, -1 if there is
+// no such channel
+
+int MultiChannelHistogramManager::NumericBin(double var,std::string ch,bool truth) const
+{
+  const std::vector<std::string>& ch_list = Channels(truth);
+  for(size_t i_ch=0;i_ch<ch_list.size();i_ch++)
+    if(ch == ch_list.at(i_ch))
+      return truth ? _offset_t.at(i_ch) + _h_tp_truth_v.at(i_ch)->FindBin(var) : _offset_r.at(i_ch) + _h_tp_v.at(i_ch)->FindBin(var);
+  return -1;
+}
+
+///////////////////////////////////////////////////////////////////////
+// List the bins of the numeric binning scheme, with or without the under
+// and overflow bins of each channel. With several channels these sit in the
+// middle of the numeric scheme, so can't be removed by just leaving out the
+// first and last bins.
+
+std::vector<int> MultiChannelHistogramManager::NumericBins(bool over,bool under,bool truth) const
+{
+  std::vector<int> bins;
+  for(size_t i_ch=0;i_ch<Channels(truth).size();i_ch++){
+    const int offset = truth ? _offset_t.at(i_ch) : _offset_r.at(i_ch);
+    const int nbins = truth ? _h_tp_truth_v.at(i_ch)->GetNbinsX() : _h_tp_v.at(i_ch)->GetNbinsX();
+    for(int i=(under ? 0 : 1);i<nbins+(over ? 2 : 1);i++) bins.push_back(offset+i);
+  }
+  return bins;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Make an empty histogram in the numeric binning scheme, the same as is
+// used by MakeHM. Fill it with NumericBin.
+
+TH1D* MultiChannelHistogramManager::MakeNumericHist(std::string name,bool truth) const
+{
+  const int tot_bins = truth ? _tot_bins_t : _tot_bins_r;
+  TH1D* h = new TH1D(name.c_str(),"",tot_bins-2,0.5,tot_bins-1.5);
+  h->SetDirectory(0);
+  return h;
+}
+
+///////////////////////////////////////////////////////////////////////
+// Restore the physics binning if there is only one channel. If there are 
+// several, keep the numeric binning so the histogram still holds all of the
+// channels (and the correlations between them). Like Restore, makes a new
+// histogram and leaves the original alone.
+
+void MultiChannelHistogramManager::RestoreUnlessSplit(TH1D*& h,bool truth) const
+{
+  if(!IsSplit(truth)){ Restore(h,Channels(truth).at(0),truth); return; }
+  h = (TH1D*)h->Clone((string(h->GetName())+"_Numeric").c_str());
+  h->GetXaxis()->SetTitle(truth ? "True Bin Number" : "Reco Bin Number");
+  h->SetDirectory(0);
+}
+
+void MultiChannelHistogramManager::RestoreUnlessSplit(TH2D*& h,bool truth) const
+{
+  if(!IsSplit(truth)){ Restore(h,Channels(truth).at(0),truth); return; }
+  h = (TH2D*)h->Clone((string(h->GetName())+"_Numeric").c_str());
+  h->GetXaxis()->SetTitle(truth ? "True Bin Number" : "Reco Bin Number");
+  h->GetYaxis()->SetTitle(truth ? "True Bin Number" : "Reco Bin Number");
+  h->SetDirectory(0);
+}
+
+///////////////////////////////////////////////////////////////////////
+// Copy of one channel, in the physics binning, of a histogram that has been 
+// through RestoreUnlessSplit
+
+TH1D* MultiChannelHistogramManager::GetChannel(const TH1D* h,std::string ch,bool truth) const
+{
+  TH1D* h_ch = (TH1D*)h->Clone((string(h->GetName())+"_"+ch).c_str());
+  h_ch->SetDirectory(0);
+  if(!IsSplit(truth)) return h_ch;
+  TH1D* h_num = h_ch;
+  Restore(h_ch,ch,truth);
+  h_ch->GetYaxis()->SetTitle(h->GetYaxis()->GetTitle());
+  delete h_num;
+  return h_ch;
 }
 
 ///////////////////////////////////////////////////////////////////////
